@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useRef, useState } from 'preact/hooks'
 import { BackupError, parseBackup, type BackupData } from '../backup/backup'
-import type { PoemSummary, Repo } from '../storage/repo'
+import type { Repo } from '../storage/repo'
 import type { Autosave } from './autosave'
 import { screenChanged } from './secondTap'
 import { hasDraft } from './usePoem'
@@ -15,42 +15,35 @@ const REVOKE_AFTER_MS = 60_000
 interface Result {
   text: string
   failed?: boolean
+  /** Set while the user has not yet said that the file arrived: the `exportedAt` of that file. */
+  unconfirmed?: number
 }
 
 interface Props {
   repo: Repo
   autosave: Autosave
-  /** What the list shows. A change in it can change whether the reminder is due. */
-  poems: PoemSummary[]
-  onImported: () => Promise<void>
+  /** Versions that are in no backup the user is known to have. */
+  newVersions: number
+  /** After a backup or an import: the list and the reminder are read again. */
+  onChanged: () => Promise<void>
   /** The list itself, which goes between the reminder and the panel. */
   children: ComponentChildren
 }
 
-export function BackupPanel({ repo, autosave, poems, onImported, children }: Props) {
-  const [newVersions, setNewVersions] = useState(0)
+export function BackupPanel({ repo, autosave, newVersions, onChanged, children }: Props) {
   const [result, setResult] = useState<Result>()
   const [busy, setBusy] = useState(false)
   const working = useRef(false)
 
-  async function countNewVersions() {
-    try {
-      setNewVersions(await repo.versionsSinceBackup())
-    } catch {
-      // Only the reminder depends on it; the list and the panel work without.
-    }
-  }
-  useEffect(() => void countNewVersions(), [poems])
-
   /** One job at a time. Its outcome is shown, or `failure` for an error that has no words of its own. */
-  async function run(job: () => Promise<string>, failure: string) {
+  async function run(job: () => Promise<Result>, failure: string) {
     if (working.current) return
     working.current = true
     setBusy(true)
     setResult(undefined)
     let outcome: Result
     try {
-      outcome = { text: await job() }
+      outcome = await job()
     } catch (error) {
       outcome = { text: error instanceof BackupError ? error.message : failure, failed: true }
     }
@@ -75,23 +68,44 @@ export function BackupPanel({ repo, autosave, poems, onImported, children }: Pro
     return count
   }
 
+  /** The sentence about drafts, which a backup leaves out. A failing count must not cost the backup. */
+  async function aboutDrafts(): Promise<string> {
+    try {
+      const drafts = await countDrafts()
+      return drafts ? ` ${drafts} şiirde versiyon alınmamış taslak var, yedeğe girmez.` : ''
+    } catch {
+      return ' Taslaklar sayılamadı. Versiyon alınmamış taslak yedeğe girmez.'
+    }
+  }
+
   const backUp = () =>
     run(async () => {
       await autosave.settled()
       const data = await repo.exportData()
-      const drafts = await countDrafts()
-      const leftOut = drafts ? ` ${drafts} şiirde versiyon alınmamış taslak var, yedeğe girmez.` : ''
-      if (!data.versions.length) return `Yedeklenecek versiyon yok.${leftOut}`
+      if (!data.versions.length) return { text: `Yedeklenecek versiyon yok.${await aboutDrafts()}` }
 
-      download(data)
-      try {
-        await repo.markBackedUp(data.exportedAt)
-        await countNewVersions()
-      } catch {
-        // The file is saved all the same; the reminder just stays.
+      // The browser does not say whether the file was written, so only the user can.
+      const name = download(data)
+      return {
+        text: `Yedek indiriliyor: ${name}. İndirilenler klasöründe dosyayı görünce “Dosya indi”ye dokun.${await aboutDrafts()}`,
+        unconfirmed: data.exportedAt,
       }
-      return `Yedek indirildi. Telefonun dışında da bir yerde sakla, örneğin Google Drive'da.${leftOut}`
     }, 'Yedek alınamadı. Yeniden dene.')
+
+  const confirmArrived = (exportedAt: number) =>
+    run(async () => {
+      await repo.markBackedUp(exportedAt)
+      await onChanged()
+      return {
+        text: "Yedek kaydedildi. Dosyayı telefonun dışında da bir yerde sakla, örneğin Google Drive'da.",
+      }
+    }, 'Yedek alındığı kaydedilemedi. Yeniden “Yedek al”a dokun.')
+
+  function dismiss() {
+    // The list shows through where the result was.
+    screenChanged()
+    setResult(undefined)
+  }
 
   const restore = (file: File) =>
     run(async () => {
@@ -99,9 +113,9 @@ export function BackupPanel({ repo, autosave, poems, onImported, children }: Pro
       const data = parseBackup(await file.text())
       await autosave.settled()
       const { addedPoems, addedVersions } = await repo.importData(data)
-      await onImported()
-      if (!addedPoems && !addedVersions) return 'Her şey zaten güncel.'
-      return `${addedPoems} şiir, ${addedVersions} versiyon eklendi.`
+      await onChanged()
+      if (!addedPoems && !addedVersions) return { text: 'Her şey zaten güncel.' }
+      return { text: `${addedPoems} şiir, ${addedVersions} versiyon eklendi.` }
     }, 'Yedek yüklenemedi. Hiçbir şey değişmedi.')
 
   return (
@@ -144,23 +158,38 @@ export function BackupPanel({ repo, autosave, poems, onImported, children }: Pro
             {result.text}
           </p>
         )}
+        {result && (
+          <div class="backup-result-buttons">
+            {result.unconfirmed !== undefined && (
+              <button class="button primary" onClick={() => void confirmArrived(result.unconfirmed!)}>
+                Dosya indi
+              </button>
+            )}
+            <button class="button quiet" onClick={dismiss}>
+              Kapat
+            </button>
+          </div>
+        )}
       </div>
     </>
   )
 }
 
-/** The date where the user is, as in 2026-03-01. */
-function localDate(at: number): string {
+/** Date and time where the user is, as in 2026-03-01-0905: two backups of a day get two names. */
+function localStamp(at: number): string {
   const date = new Date(at)
-  const twoDigits = (value: number) => String(value).padStart(2, '0')
-  return `${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}`
+  const two = (value: number) => String(value).padStart(2, '0')
+  const day = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`
+  return `${day}-${two(date.getHours())}${two(date.getMinutes())}`
 }
 
-function download(data: BackupData): void {
+/** Hands the file to the browser and returns its name. Whether it gets written is not reported. */
+function download(data: BackupData): string {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = `poemtrace-yedek-${localDate(data.exportedAt)}.json`
+  link.download = `poemtrace-yedek-${localStamp(data.exportedAt)}.json`
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), REVOKE_AFTER_MS)
+  return link.download
 }

@@ -347,8 +347,11 @@ ul {
   border-top: 1px solid var(--line);
 }
 
-.backup .button {
-  color: var(--ink-soft);
+/* Busy: faded and dashed, unlike anything that can be pressed. */
+.backup .button[aria-disabled='true'],
+.backup-reminder .button[aria-disabled='true'] {
+  border-style: dashed;
+  opacity: 0.45;
 }
 
 .file-button {
@@ -379,6 +382,13 @@ ul {
   padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--line);
   background: var(--surface);
+}
+
+.backup-result-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
 }
 
 /* Editor */

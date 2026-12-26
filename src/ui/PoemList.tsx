@@ -9,7 +9,8 @@ import { href } from './router'
 import { shownTitle } from './usePoem'
 
 export function PoemList({ repo, autosave }: { repo: Repo; autosave: Autosave }) {
-  const [poems, setPoems] = useState<PoemSummary[]>()
+  /** Read together, so that the backup reminder does not come late and push the list down. */
+  const [shown, setShown] = useState<{ poems: PoemSummary[]; newVersions: number }>()
   const [loadFailed, setLoadFailed] = useState(false)
   const [createFailed, setCreateFailed] = useState(false)
   const [deleting, setDeleting] = useState<Poem>()
@@ -19,7 +20,12 @@ export function PoemList({ repo, autosave }: { repo: Repo; autosave: Autosave })
   async function load() {
     try {
       await autosave.settled()
-      setPoems(await repo.listPoems())
+      const [poems, newVersions] = await Promise.all([
+        repo.listPoems(),
+        // Only the reminder depends on it; the list shows without.
+        repo.versionsSinceBackup().catch(() => 0),
+      ])
+      setShown({ poems, newVersions })
     } catch {
       setLoadFailed(true)
     }
@@ -47,7 +53,8 @@ export function PoemList({ repo, autosave }: { repo: Repo; autosave: Autosave })
   }
 
   if (loadFailed) return <LoadFailed />
-  if (!poems) return null
+  if (!shown) return null
+  const { poems, newVersions } = shown
 
   return (
     <main class="screen poem-list">
@@ -62,7 +69,7 @@ export function PoemList({ repo, autosave }: { repo: Repo; autosave: Autosave })
           Kaydedilemedi. Yeniden dene.
         </p>
       )}
-      <BackupPanel repo={repo} autosave={autosave} poems={poems} onImported={load}>
+      <BackupPanel repo={repo} autosave={autosave} newVersions={newVersions} onChanged={load}>
         {poems.length === 0 && <p class="empty">Burada henüz şiir yok. Yazmaya başlamak için Yeni şiir düğmesine dokun.</p>}
         <ul>
           {poems.map(({ poem, versionCount, hasDraft }) => (

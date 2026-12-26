@@ -1,12 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   continueFrom,
+  depths,
   doubleTap,
   failWrites,
   newPoem,
   openList,
   openTree,
   pause,
+  previewText,
   restoreWrites,
   seedVersions,
   takeVersion,
@@ -23,22 +25,7 @@ const field = (page: Page) => page.getByLabel('Şiirin')
 const upTo = (page: Page, name: 'Şiirler' | 'Şiir' | 'Ağaç') => page.getByRole('link', { name, exact: true })
 const historyLength = (page: Page) => page.evaluate(() => navigation.entries().length)
 
-/** How many steps each name is indented on screen. */
-const depths = (page: Page) =>
-  page.getByTestId('tree-row').evaluateAll((rows) => {
-    const lefts = rows.map((row) => row.querySelector('.tree-name')!.getBoundingClientRect().left)
-    const steps = [...new Set(lefts.map(Math.round))].sort((a, b) => a - b)
-    return lefts.map((left) => steps.indexOf(Math.round(left)))
-  })
-
 const pageFits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
-
-/** The version's own text on the preview, without the lines that are gone. */
-const previewText = async (page: Page) => {
-  await expect(page.locator('[data-diff]').first()).toBeAttached()
-  const lines = await page.locator('[data-diff=same], [data-diff=added]').allTextContents()
-  return lines.join('\n')
-}
 
 /** From the editor: writes a text over the current version and names it. */
 async function write(page: Page, text: string, name: string): Promise<void> {

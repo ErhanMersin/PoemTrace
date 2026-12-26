@@ -114,3 +114,18 @@ export async function failWrites(page: Page, store: 'drafts' | 'versions' | 'poe
 export async function restoreWrites(page: Page): Promise<void> {
   await page.evaluate(() => (window as unknown as { restoreWrites(): void }).restoreWrites())
 }
+
+/** How many steps each name is indented on screen. */
+export const depths = (page: Page) =>
+  page.getByTestId('tree-row').evaluateAll((rows) => {
+    const lefts = rows.map((row) => row.querySelector('.tree-name')!.getBoundingClientRect().left)
+    const steps = [...new Set(lefts.map(Math.round))].sort((a, b) => a - b)
+    return lefts.map((left) => steps.indexOf(Math.round(left)))
+  })
+
+/** The version's own text on the preview, without the lines that are gone. */
+export const previewText = async (page: Page) => {
+  await expect(page.locator('[data-diff]').first()).toBeAttached()
+  const lines = await page.locator('[data-diff=same], [data-diff=added]').allTextContents()
+  return lines.join('\n')
+}
