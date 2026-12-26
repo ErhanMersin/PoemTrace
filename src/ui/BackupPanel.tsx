@@ -40,6 +40,8 @@ export function BackupPanel({ repo, autosave, newVersions, onChanged, children }
     if (working.current) return
     working.current = true
     setBusy(true)
+    // A result that goes leaves what was under it in reach at once.
+    screenChanged()
     setResult(undefined)
     let outcome: Result
     try {

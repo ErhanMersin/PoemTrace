@@ -463,6 +463,33 @@ for (const gap of [40, 250]) {
   })
 }
 
+test('yavaş telefonda “Dosya indi”nin ikinci dokunuşu altındakine basmaz', async ({ page }) => {
+  await seedPoems(page, 20)
+  await backUp(page)
+  await pause(page)
+  // Writing the backup time waits for as long as this other write to the same store goes on.
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open('poemtrace')
+      request.onsuccess = () => resolve(request.result)
+    })
+    const store = db.transaction('meta', 'readwrite').objectStore('meta')
+    let release = false
+    const hold = () => {
+      if (!release) store.count().onsuccess = hold
+    }
+    hold()
+    const reached: string[] = []
+    addEventListener('click', (event) => reached.push((event.target as Element).textContent!.trim()))
+    Object.assign(window, { reached, release: () => (release = true) })
+  })
+  await doubleTap(page, arrived(page), 100)
+  expect(await page.evaluate(() => (window as unknown as { reached: string[] }).reached)).toEqual(['Dosya indi'])
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.evaluate(() => (window as unknown as { release(): void }).release())
+  await expect(page.getByRole('status')).toHaveText(SAVED)
+})
+
 test('dosya seçici klavyeyle açılır', async ({ page }) => {
   await onePoem(page)
   await exportButton(page).focus()

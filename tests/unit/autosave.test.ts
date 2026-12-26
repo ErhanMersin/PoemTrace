@@ -308,3 +308,16 @@ test('reddedilen metnin yeri doluysa günlükte bekler, yer açılınca taslak o
   expect((await repo.getPoem(poemId))?.text).toBe('bir kıta')
   expect(journal.getItem(JOURNAL)).toBeNull()
 })
+
+test('reddedilen metin zaten o anki versiyonun taslağıysa atılır, sonradan geri gelmez', async () => {
+  const { repo, poemId, journal, reopen } = await setup()
+  const first = await repo.takeVersion({ poemId, parentId: null, name: 'Ana hal', text: 'bir' })
+  await repo.saveDraft(poemId, first.id, 'bir kıta')
+  journal.setItem(JOURNAL, JSON.stringify([{ poemId, field: 'text', baseVersionId: null, value: 'bir kıta' }]))
+  await reopen().settled()
+  expect(journal.getItem(JOURNAL)).toBeNull()
+
+  await repo.saveDraft(poemId, first.id, 'bir')
+  await reopen().settled()
+  expect((await repo.getPoem(poemId))?.text).toBe('bir')
+})

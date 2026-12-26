@@ -139,12 +139,13 @@ export function createAutosave(
 
   /**
    * The repo refused this text: its poem was deleted, or a version took its place. Unless a version
-   * has it already, it becomes the draft of the current version. False if that has one of its own.
+   * or the current draft has it already, it becomes that draft. False if there is another draft in its way.
    */
   async function placeRefused({ poemId, field, value }: Save): Promise<boolean> {
     const state = await repo.getPoem(poemId)
     if (!state || field === 'title' || !value || state.versions.some((v) => v.text === value)) return true
-    if (state.drafts.some((d) => d.baseVersionId === state.currentVersionId)) return false
+    const draft = state.drafts.find((d) => d.baseVersionId === state.currentVersionId)
+    if (draft) return draft.text === value
     await repo.saveDraft(poemId, state.currentVersionId, value)
     return true
   }

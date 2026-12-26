@@ -45,6 +45,7 @@ export function holdAlone(show: { active: (hold: Hold) => void; blocked: (takeOv
         own.held = false
         queue(true)
       } else if (!(error instanceof DOMException && error.name === 'AbortError')) {
+        granted() // Or the blocked screen would still come, over the running app.
         show.active(NO_LOCKS)
       }
     })
