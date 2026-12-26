@@ -1,0 +1,10 @@
+<!-- A version with two later ones, drawn as on the tree screen. The mark stays inside the circle a maskable icon keeps. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#1f4f96"/>
+  <path d="M168 136V328Q168 376 216 376H344M168 200Q168 248 216 248H344" fill="none" stroke="#fff" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#fff">
+    <circle cx="168" cy="136" r="46"/>
+    <circle cx="344" cy="248" r="46"/>
+    <circle cx="344" cy="376" r="46"/>
+  </g>
+</svg>

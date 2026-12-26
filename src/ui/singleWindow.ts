@@ -18,6 +18,33 @@ const LOCK = 'poemtrace'
 /** Most closing or reloading windows let go within this, so a normal reopen shows no message. */
 const GRACE_MS = 500
 
+/** Set across a reload of the active window, in the storage of that window alone. */
+const RELOADING_KEY = 'poemtrace-reloading'
+
+/**
+ * For the active window only. A reload lets go of the poems for a moment, in which a waiting window
+ * gets them; the reloaded page takes them back.
+ */
+export function reloadKeepingHold(): void {
+  try {
+    sessionStorage.setItem(RELOADING_KEY, 'yes')
+  } catch {
+    // Then the other window may keep them, and this one says so.
+  }
+  location.reload()
+}
+
+/** True once, on the page that such a reload brings. */
+function isBackFromReload(): boolean {
+  try {
+    const reloading = sessionStorage.getItem(RELOADING_KEY) !== null
+    sessionStorage.removeItem(RELOADING_KEY)
+    return reloading
+  } catch {
+    return false
+  }
+}
+
 const NO_LOCKS: Hold = { held: true, confirm: async () => true }
 
 const holderId = async () => (await navigator.locks.query()).held?.find((lock) => lock.name === LOCK)?.clientId
@@ -70,8 +97,9 @@ export function holdAlone(show: { active: (hold: Hold) => void; blocked: (takeOv
   }
 
   // The types promise it, but older browsers and pages without HTTPS lack it.
-  if (navigator.locks as LockManager | undefined) queue(false)
-  else show.active(NO_LOCKS)
+  if (!(navigator.locks as LockManager | undefined)) show.active(NO_LOCKS)
+  else if (isBackFromReload()) claim({ steal: true }, () => {})
+  else queue(false)
 }
 
 /** The repo for a window that may lose its hold: from then on every write is refused. */

@@ -6,6 +6,7 @@ import { PoemList } from './PoemList'
 import { href, useRoute, type Route } from './router'
 import type { Hold } from './singleWindow'
 import { TreeView } from './TreeView'
+import { UpdateBar } from './UpdateBar'
 import { VersionPreview } from './VersionPreview'
 
 export function App({ repo, hold }: { repo: Repo; hold: Hold }) {
@@ -21,6 +22,7 @@ export function App({ repo, hold }: { repo: Repo; hold: Hold }) {
         </p>
       )}
       {screen(route, { repo, autosave })}
+      <UpdateBar autosave={autosave} hold={hold} />
     </>
   )
 }

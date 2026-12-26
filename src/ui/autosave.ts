@@ -25,8 +25,8 @@ export interface Autosave {
    */
   switchTo(poemId: string, versionId: string, wanted: () => boolean): Promise<boolean>
   deletePoem(poemId: string): Promise<void>
-  /** Resolves once everything asked for so far has been tried; never rejects. */
-  settled(): Promise<void>
+  /** Resolves once everything asked for so far has been tried: true if all typed is stored. Never rejects. */
+  settled(): Promise<boolean>
   /** What could not be stored yet. It is newer than what the repo returns. */
   unsavedText(poemId: string, baseVersionId: string | null): string | undefined
   unsavedTitle(poemId: string): string | undefined
@@ -198,7 +198,11 @@ export function createAutosave(
         await forget((save) => save.poemId === poemId)
       }),
 
-    settled: () => inOrder(storeUnsaved),
+    settled: () =>
+      inOrder(async () => {
+        await storeUnsaved()
+        return unsaved.size === 0
+      }),
     unsavedText: (poemId, baseVersionId) => unsaved.get(keyOf({ poemId, field: 'text', baseVersionId }))?.value,
     unsavedTitle: (poemId) => unsaved.get(keyOf({ poemId, field: 'title', baseVersionId: null }))?.value,
   }
