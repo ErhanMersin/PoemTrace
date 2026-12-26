@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useRef, useState } from 'preact/hooks'
 import type { PoemState, Repo } from '../storage/repo'
 import type { Autosave } from './autosave'
 import { LoadFailed } from './LoadFailed'
 import { NameDialog } from './NameDialog'
 import { href } from './router'
+import { UpLink } from './UpLink'
+import { usePoem } from './usePoem'
 
 interface Props {
   repo: Repo
@@ -12,29 +14,8 @@ interface Props {
 }
 
 export function Editor({ repo, autosave, poemId }: Props) {
-  const [state, setState] = useState<PoemState>()
-  const [loadFailed, setLoadFailed] = useState(false)
-
-  useEffect(() => {
-    let shown = true
-    async function load() {
-      try {
-        await autosave.settled()
-        const found = await repo.getPoem(poemId)
-        if (!shown) return
-        if (found) setState(found)
-        else location.replace(href({ screen: 'list' }))
-      } catch {
-        if (shown) setLoadFailed(true)
-      }
-    }
-    void load()
-    return () => {
-      shown = false
-    }
-  }, [])
-
-  if (loadFailed) return <LoadFailed />
+  const { state, failed } = usePoem(repo, autosave, poemId)
+  if (failed) return <LoadFailed />
   return state ? <WritingScreen state={state} autosave={autosave} /> : null
 }
 
@@ -78,9 +59,12 @@ function WritingScreen({ state, autosave }: { state: PoemState; autosave: Autosa
   return (
     <main class="screen editor">
       <header class="top-bar">
-        <a class="button quiet" href={href({ screen: 'list' })}>
-          Şiirler
-        </a>
+        <UpLink to={{ screen: 'list' }}>Şiirler</UpLink>
+        {versionCount > 0 && (
+          <a class="button" href={href({ screen: 'tree', poemId })}>
+            Ağaç
+          </a>
+        )}
         {/* aria-disabled, not disabled: the button keeps the focus when the dialog closes. */}
         <button class="button primary" aria-disabled={!changed} onClick={() => changed && setNaming(true)}>
           Versiyon al

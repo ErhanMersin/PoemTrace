@@ -1,10 +1,12 @@
 import { useState } from 'preact/hooks'
 import type { Repo } from '../storage/repo'
-import { createAutosave } from './autosave'
+import { createAutosave, type Autosave } from './autosave'
 import { Editor } from './Editor'
 import { PoemList } from './PoemList'
-import { useRoute } from './router'
+import { href, useRoute, type Route } from './router'
 import type { Hold } from './singleWindow'
+import { TreeView } from './TreeView'
+import { VersionPreview } from './VersionPreview'
 
 export function App({ repo, hold }: { repo: Repo; hold: Hold }) {
   const route = useRoute()
@@ -18,11 +20,22 @@ export function App({ repo, hold }: { repo: Repo; hold: Hold }) {
           Kaydedilemedi. Yazmaya devam edince yeniden denenir.
         </p>
       )}
-      {route.screen === 'list' ? (
-        <PoemList repo={repo} autosave={autosave} />
-      ) : (
-        <Editor key={route.poemId} repo={repo} autosave={autosave} poemId={route.poemId} />
-      )}
+      {screen(route, { repo, autosave })}
     </>
   )
+}
+
+/** Keyed by address: each screen loads what it shows once, when it opens. */
+function screen(route: Route, props: { repo: Repo; autosave: Autosave }) {
+  const key = href(route)
+  switch (route.screen) {
+    case 'list':
+      return <PoemList key={key} {...props} />
+    case 'poem':
+      return <Editor key={key} {...props} poemId={route.poemId} />
+    case 'tree':
+      return <TreeView key={key} {...props} poemId={route.poemId} />
+    case 'version':
+      return <VersionPreview key={key} {...props} poemId={route.poemId} versionId={route.versionId} />
+  }
 }

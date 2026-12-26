@@ -27,6 +27,46 @@ export function href(route: Route): string {
   }
 }
 
+/**
+ * Shows a screen above the present one as the back button would: by going back to it, so nothing is
+ * added. If the address was opened directly, that screen is not behind; then the first of the
+ * entries below it becomes that screen, and the others stay ahead.
+ */
+export async function goUp(to: Route): Promise<void> {
+  const address = href(to)
+  // Older browsers do not tell what is behind; there the present entry becomes that screen.
+  if (window.navigation as Navigation | undefined) {
+    const below = to.screen === 'list' ? address : `${address}/`
+    const entries = navigation.entries()
+    const present = navigation.currentEntry!.index
+    let first = present
+    for (let i = present - 1; i >= 0; i--) {
+      const behind = addressOf(entries[i]!)
+      if (behind === address) {
+        await goTo(entries[i]!)
+        return
+      }
+      if (!behind?.startsWith(below)) break
+      first = i
+    }
+    if (first !== present && !(await goTo(entries[first]!))) return
+  }
+  location.replace(address)
+}
+
+/** Undefined for other pages of the same site. */
+function addressOf({ url }: NavigationHistoryEntry): string | undefined {
+  const [page, hash = ''] = url?.split('#') ?? []
+  return page === location.href.split('#')[0] ? href(parseRoute(`#${hash}`)) : undefined
+}
+
+/** False if the user went elsewhere meanwhile, which then counts. */
+const goTo = ({ key }: NavigationHistoryEntry): Promise<boolean> =>
+  navigation.traverseTo(key).finished!.then(
+    () => true,
+    () => false,
+  )
+
 export function useRoute(): Route {
   const [hash, setHash] = useState(location.hash)
   useEffect(() => {

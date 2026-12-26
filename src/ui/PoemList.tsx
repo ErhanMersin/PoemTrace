@@ -5,8 +5,7 @@ import type { Autosave } from './autosave'
 import { Dialog } from './Dialog'
 import { LoadFailed } from './LoadFailed'
 import { href } from './router'
-
-const shownTitle = (poem: Poem) => poem.title || 'Adsız şiir'
+import { shownTitle } from './usePoem'
 
 export function PoemList({ repo, autosave }: { repo: Repo; autosave: Autosave }) {
   const [poems, setPoems] = useState<PoemSummary[]>()
@@ -67,7 +66,7 @@ export function PoemList({ repo, autosave }: { repo: Repo; autosave: Autosave })
         {poems.map(({ poem, versionCount, hasDraft }) => (
           <li key={poem.id} data-testid="poem-item">
             <a href={href({ screen: 'poem', poemId: poem.id })}>
-              <span class="poem-title">{shownTitle(poem)}</span>
+              <span class="poem-title">{shownTitle(poem.title)}</span>
               <span class="poem-facts">
                 <span data-testid="version-count">{versionCount ? `${versionCount} versiyon` : 'Henüz versiyon yok'}</span>
                 {hasDraft && (
@@ -77,7 +76,7 @@ export function PoemList({ repo, autosave }: { repo: Repo; autosave: Autosave })
                 )}
               </span>
             </a>
-            <button class="button quiet" aria-label={`Sil: ${shownTitle(poem)}`} onClick={() => setDeleting(poem)}>
+            <button class="button quiet" aria-label={`Sil: ${shownTitle(poem.title)}`} onClick={() => setDeleting(poem)}>
               Sil
             </button>
           </li>
@@ -85,7 +84,7 @@ export function PoemList({ repo, autosave }: { repo: Repo; autosave: Autosave })
       </ul>
       {deleting && (
         <Dialog
-          title={`“${shownTitle(deleting)}” silinsin mi?`}
+          title={`“${shownTitle(deleting.title)}” silinsin mi?`}
           failure="Silinemedi. Yeniden dene."
           onSubmit={() => remove(deleting)}
           onCancel={() => setDeleting(undefined)}

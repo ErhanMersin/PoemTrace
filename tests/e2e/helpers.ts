@@ -26,8 +26,59 @@ export async function openList(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Şiirler' })).toBeVisible()
 }
 
+/** From the editor. */
+export async function openTree(page: Page): Promise<void> {
+  await page.getByRole('link', { name: 'Ağaç' }).click()
+  await expect(page.getByTestId('tree-row').first()).toBeVisible()
+}
+
+export const treeRow = (page: Page, name: string) =>
+  page.getByTestId('tree-row').filter({ has: page.getByText(name, { exact: true }) })
+
+/** From the editor: goes through the tree to another version, back to the editor. */
+export async function continueFrom(page: Page, name: string): Promise<void> {
+  await openTree(page)
+  await treeRow(page, name).click()
+  await page.getByRole('button', { name: 'Buradan devam et' }).click()
+  await expect(page.getByTestId('current-version')).toHaveText(name)
+}
+
+interface SeededVersion {
+  id: string
+  parentId: string | null
+  name: string
+  text: string
+}
+
+/** From the editor of a poem without versions: stores a long history at once and shows it. */
+export async function seedVersions(page: Page, versions: SeededVersion[], currentId: string): Promise<void> {
+  await page.evaluate(
+    async ({ versions, currentId }) => {
+      const poemId = location.hash.split('/')[2]!
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('poemtrace')
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => reject(request.error)
+      })
+      const tx = db.transaction(['versions', 'positions'], 'readwrite')
+      versions.forEach((version, i) =>
+        tx.objectStore('versions').add({ ...version, poemId, nameUpdatedAt: i + 1, createdAt: i + 1 }),
+      )
+      tx.objectStore('positions').put({ poemId, currentVersionId: currentId })
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = resolve
+        tx.onabort = () => reject(tx.error)
+      })
+      db.close()
+    },
+    { versions, currentId },
+  )
+  await page.reload()
+  await expect(page.getByTestId('current-version')).toHaveText(versions.find((v) => v.id === currentId)!.name)
+}
+
 /** Makes every write to one IndexedDB store fail, as it does when the phone is full. */
-export async function failWrites(page: Page, store: 'drafts' | 'versions' | 'poems'): Promise<void> {
+export async function failWrites(page: Page, store: 'drafts' | 'versions' | 'poems' | 'positions'): Promise<void> {
   await page.evaluate((failing) => {
     const proto = IDBObjectStore.prototype
     const original = { put: proto.put, add: proto.add }
