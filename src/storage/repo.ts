@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction, type StoreNames } from 'idb'
+import { mergeBackup, type BackupData } from '../backup/backup'
 import type { Draft, Poem, Version } from '../domain/types'
 
 export interface PoemSummary {
@@ -28,6 +29,22 @@ export interface Repo {
   takeVersion(input: { poemId: string; parentId: string | null; name: string; text: string }): Promise<Version>
   renameVersion(id: string, name: string): Promise<void>
   setCurrent(poemId: string, versionId: string): Promise<void>
+  /** Poems without versions are left out. */
+  exportData(): Promise<BackupData>
+  /** Adds what the backup has and this device lacks (see mergeBackup); all of it or nothing. */
+  importData(data: BackupData): Promise<{ addedPoems: number; addedVersions: number }>
+  poemsWithDrafts(): Promise<number>
+  /** Versions made here since the last backup; all of them if there has never been one. */
+  versionsSinceBackup(): Promise<number>
+  /** `at` is the `exportedAt` of the backup the user now has. */
+  markBackedUp(at: number): Promise<void>
+}
+
+/** What each key of the meta store holds. */
+interface Meta {
+  lastBackupAt: number
+  /** Versions loaded from files since the last backup: they are in a file already. */
+  importedVersionIds: string[]
 }
 
 interface Schema extends DBSchema {
@@ -36,11 +53,14 @@ interface Schema extends DBSchema {
   /** Key is draftKey(): null is not a valid IndexedDB key, so it cannot come from the record. */
   drafts: { key: [string, string]; value: Draft; indexes: { poemId: string } }
   positions: { key: string; value: { poemId: string; currentVersionId: string } }
-  /** For backup bookkeeping; created now so that adding it needs no schema upgrade. */
-  meta: { key: string; value: unknown }
+  /** Backup bookkeeping. */
+  meta: { key: keyof Meta; value: Meta[keyof Meta] }
 }
 
 const draftKey = (poemId: string, baseVersionId: string | null): [string, string] => [poemId, baseVersionId ?? '']
+
+const newest = (versions: Version[]): Version | undefined =>
+  [...versions].sort((a, b) => b.createdAt - a.createdAt)[0]
 
 function versionName(name: string): string {
   const trimmed = name.trim()
@@ -86,6 +106,13 @@ async function transact<Stores extends StoreNames<Schema>[], Mode extends 'reado
     }
     throw error
   }
+}
+
+async function readMeta<Key extends keyof Meta>(
+  meta: { get(key: keyof Meta): Promise<Meta[keyof Meta] | undefined> },
+  key: Key,
+): Promise<Meta[Key] | undefined> {
+  return (await meta.get(key)) as Meta[Key] | undefined
 }
 
 export async function openRepo(dbName = 'poemtrace'): Promise<Repo> {
@@ -167,9 +194,7 @@ export async function openRepo(dbName = 'poemtrace'): Promise<Repo> {
           tx.objectStore('positions').get(id),
         ])
         if (!poem) return undefined
-        const current =
-          versions.find((v) => v.id === position?.currentVersionId) ??
-          [...versions].sort((a, b) => b.createdAt - a.createdAt)[0]
+        const current = versions.find((v) => v.id === position?.currentVersionId) ?? newest(versions)
         const currentVersionId = current?.id ?? null
         const draft = drafts.find((d) => d.baseVersionId === currentVersionId)
         return { poem, versions, drafts, currentVersionId, text: draft?.text ?? current?.text ?? '' }
@@ -238,6 +263,84 @@ export async function openRepo(dbName = 'poemtrace'): Promise<Repo> {
         const version = await tx.objectStore('versions').get(versionId)
         if (version?.poemId !== poemId) throw new Error('Versiyon bulunamadı')
         await tx.objectStore('positions').put({ poemId, currentVersionId: versionId })
+      }),
+
+    exportData: () =>
+      transact(db, ['poems', 'versions'], 'readonly', async (tx) => {
+        // Taken before reading: a version this file misses cannot be older than this.
+        const exportedAt = Date.now()
+        const [poems, versions] = await Promise.all([
+          tx.objectStore('poems').getAll(),
+          tx.objectStore('versions').getAll(),
+        ])
+        const withVersions = new Set(versions.map((v) => v.poemId))
+        return {
+          app: 'poemtrace',
+          schema: 1,
+          exportedAt,
+          poems: poems.filter((poem) => withVersions.has(poem.id)),
+          versions,
+        }
+      }),
+
+    importData: (data) =>
+      transact(db, ['poems', 'versions', 'positions', 'meta'], 'readwrite', async (tx) => {
+        const poemStore = tx.objectStore('poems')
+        const versionStore = tx.objectStore('versions')
+        const positions = tx.objectStore('positions')
+        const meta = tx.objectStore('meta')
+        const [poems, versions] = await Promise.all([poemStore.getAll(), versionStore.getAll()])
+        const merged = mergeBackup({ poems, versions }, data)
+
+        // Unchanged rows come back as the very objects read above, so only the others are written.
+        const unchanged = new Set<Poem | Version>([...poems, ...versions])
+        for (const poem of merged.poems) {
+          if (!unchanged.has(poem)) await poemStore.put(poem)
+        }
+        const localIds = new Set(versions.map((v) => v.id))
+        const added = merged.versions.filter((v) => !localIds.has(v.id))
+        for (const version of merged.versions) {
+          if (!unchanged.has(version)) await versionStore.put(version)
+        }
+
+        // Without a position the newest version is shown. Where a local poem is about to get newer
+        // ones, pin what it shows now, so the text and draft on screen do not seem to vanish.
+        for (const poemId of new Set(added.map((v) => v.poemId))) {
+          const shown = newest(versions.filter((v) => v.poemId === poemId))
+          if (shown && !(await positions.get(poemId))) await positions.add({ poemId, currentVersionId: shown.id })
+        }
+
+        if (added.length) {
+          const imported = (await readMeta(meta, 'importedVersionIds')) ?? []
+          await meta.put([...imported, ...added.map((v) => v.id)], 'importedVersionIds')
+        }
+        return { addedPoems: merged.addedPoems, addedVersions: merged.addedVersions }
+      }),
+
+    poemsWithDrafts: () =>
+      transact(db, ['drafts'], 'readonly', async (tx) => {
+        const drafts = await tx.objectStore('drafts').getAll()
+        return new Set(drafts.map((d) => d.poemId)).size
+      }),
+
+    versionsSinceBackup: () =>
+      transact(db, ['versions', 'meta'], 'readonly', async (tx) => {
+        const meta = tx.objectStore('meta')
+        const [versions, lastBackupAt, importedIds] = await Promise.all([
+          tx.objectStore('versions').getAll(),
+          readMeta(meta, 'lastBackupAt'),
+          readMeta(meta, 'importedVersionIds'),
+        ])
+        const imported = new Set(importedIds)
+        // `>=`: a version made in the same millisecond as the export may have missed the file.
+        return versions.filter((v) => !imported.has(v.id) && v.createdAt >= (lastBackupAt ?? -Infinity)).length
+      }),
+
+    markBackedUp: (at) =>
+      transact(db, ['meta'], 'readwrite', async (tx) => {
+        const meta = tx.objectStore('meta')
+        await meta.put(at, 'lastBackupAt')
+        await meta.delete('importedVersionIds')
       }),
   }
 }
