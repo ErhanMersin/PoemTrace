@@ -66,8 +66,8 @@ test('ana ekrana eklenebilir: bildirim dosyası ve simgeler tamam', async ({ pag
     display: 'standalone',
     start_url: './',
     scope: './',
-    theme_color: '#f1f4f5',
-    background_color: '#f1f4f5',
+    theme_color: '#17202c',
+    background_color: '#17202c',
   })
   expect(manifest.description).toContain('Şiir')
   expect(manifest.icons.map((icon: { sizes: string; purpose?: string }) => `${icon.sizes} ${icon.purpose ?? 'any'}`)).toEqual([
@@ -134,3 +134,13 @@ for (const answer of ['evet', 'hayır', 'hata', 'yok'] as const) {
     expect(errors).toEqual([])
   })
 }
+
+test('telefonun alt çubuğu ve açılış ekranı koyu sayfanın rengindedir', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('./')
+  const href = (await page.locator('link[rel="manifest"]').getAttribute('href'))!
+  const manifest = await (await page.request.get(new URL(href, page.url()).href)).json()
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(manifest.theme_color.slice(at, at + 2), 16))
+  await expect(page.locator('body')).toHaveCSS('background-color', `rgb(${r}, ${g}, ${b})`)
+  expect(manifest.background_color).toBe(manifest.theme_color)
+})

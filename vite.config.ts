@@ -2,8 +2,12 @@ import preact from '@preact/preset-vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
-/** `--page` of the light palette; index.html has the dark one for the browser bar. */
-const PAGE_COLOR = '#f1f4f5'
+/**
+ * `--page` of the dark palette. Chrome paints the phone's bar with the three buttons in it, and the
+ * manifest has one color for light and dark: a light one glares at night. The bar at the top follows
+ * the theme, with the colors in index.html.
+ */
+const PAGE_COLOR = '#17202c'
 
 export default defineConfig({
   base: './',
