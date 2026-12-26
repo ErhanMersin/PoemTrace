@@ -1,5 +1,11 @@
 import { expect, type Page } from '@playwright/test'
 
+/**
+ * For the first look after a window closed: the browser frees its lock only when the old page is
+ * really gone, which takes seconds on a busy machine. Until then the new window waits.
+ */
+export const AFTER_CLOSE = { timeout: 15_000 }
+
 /** From the list: makes a poem and leaves its editor open. */
 export async function newPoem(page: Page, title: string, text: string): Promise<void> {
   await page.getByRole('button', { name: 'Yeni şiir' }).click()

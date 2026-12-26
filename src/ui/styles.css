@@ -227,19 +227,20 @@ ul {
   text-align: center;
 }
 
-.load-failed {
+.notice {
   max-width: var(--column);
   margin: 0 auto;
   padding: var(--space-5) var(--space-4);
 }
 
-.load-failed h1,
+.notice h1,
 .poem-list h1 {
   font: 700 var(--size-title) / 1.2 var(--font-poem);
 }
 
-.load-failed p {
-  margin-top: var(--space-3);
+.notice p,
+.notice .button {
+  margin-top: var(--space-4);
 }
 
 /* Poem list */
@@ -363,7 +364,9 @@ ul {
 /* A margin line shows which field is being written in; a box would crowd the poem. */
 .title-field:focus-visible,
 .poem-field:focus-visible {
-  outline: none;
+  /* Drawn in forced-colors mode, where shadows are not. */
+  outline: 2px solid transparent;
+  outline-offset: -2px;
   box-shadow: inset 2px 0 0 var(--accent);
 }
 

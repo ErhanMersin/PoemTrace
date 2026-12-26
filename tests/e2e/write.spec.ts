@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { failWrites, newPoem, openList, restoreWrites, takeVersion } from './helpers'
+import { AFTER_CLOSE, failWrites, newPoem, openList, restoreWrites, takeVersion } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('./')
@@ -61,7 +61,7 @@ test('yazdıktan hemen sonra kapanırsa taslak durur', async ({ page, context })
   await page.close()
   const again = await context.newPage()
   await again.goto(url)
-  await expect(again.getByLabel('Şiirin')).toHaveValue('son harfe kadar')
+  await expect(again.getByLabel('Şiirin')).toHaveValue('son harfe kadar', AFTER_CLOSE)
   await expect(again.getByLabel('Başlık')).toHaveValue('Yağmur')
 })
 

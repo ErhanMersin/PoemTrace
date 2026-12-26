@@ -1,0 +1,96 @@
+import type { Repo } from '../storage/repo'
+
+/**
+ * This window's right to the stored poems. Two windows writing side by side would overwrite each
+ * other's texts and journal, so only one is active at a time.
+ */
+export interface Hold {
+  /** False from the moment this window has heard that another one took over, and never true again. */
+  readonly held: boolean
+  /**
+   * Asks the browser. A window that slept through the takeover may not have heard yet, so work that
+   * continues after a wait asks before it writes.
+   */
+  confirm(): Promise<boolean>
+}
+
+const LOCK = 'poemtrace'
+/** Most closing or reloading windows let go within this, so a normal reopen shows no message. */
+const GRACE_MS = 500
+
+const NO_LOCKS: Hold = { held: true, confirm: async () => true }
+
+const holderId = async () => (await navigator.locks.query()).held?.find((lock) => lock.name === LOCK)?.clientId
+
+/**
+ * Calls `active` each time this window gets the poems, and `blocked` when it has to wait or loses
+ * them. A waiting window goes on by itself when the other one closes.
+ */
+export function holdAlone(show: { active: (hold: Hold) => void; blocked: (takeOver: () => void) => void }): void {
+  function claim(options: LockOptions, granted: () => void): void {
+    let own: { held: boolean; confirm: () => Promise<boolean> } | undefined
+
+    async function use(): Promise<void> {
+      granted()
+      const hold = { held: true, confirm: async () => hold.held }
+      own = hold
+      const me = await holderId()
+      hold.confirm = async () => hold.held && (await holderId()) === me && hold.held
+      if (hold.held) show.active(hold)
+      await new Promise(() => {}) // Holds the lock until the window closes or another one steals it.
+    }
+
+    navigator.locks.request(LOCK, options, use).catch((error: unknown) => {
+      if (own) {
+        own.held = false
+        queue(true)
+      } else if (!(error instanceof DOMException && error.name === 'AbortError')) {
+        show.active(NO_LOCKS)
+      }
+    })
+  }
+
+  function queue(blockedNow: boolean): void {
+    const waiting = new AbortController()
+    let done = false
+    const stop = () => {
+      done = true
+      clearTimeout(timer)
+    }
+    const takeOver = () => {
+      if (done) return
+      stop()
+      waiting.abort()
+      claim({ steal: true }, () => {})
+    }
+    const timer = setTimeout(() => show.blocked(takeOver), GRACE_MS)
+    if (blockedNow) show.blocked(takeOver)
+    claim({ signal: waiting.signal }, stop)
+  }
+
+  // The types promise it, but older browsers and pages without HTTPS lack it.
+  if (navigator.locks as LockManager | undefined) queue(false)
+  else show.active(NO_LOCKS)
+}
+
+/** The repo for a window that may lose its hold: from then on every write is refused. */
+export function guardWrites(repo: Repo, hold: Hold): Repo {
+  const guard =
+    <Args extends unknown[], Result>(write: (...args: Args) => Promise<Result>) =>
+    async (...args: Args): Promise<Result> => {
+      if (!(await hold.confirm())) throw new Error('Şiirler başka bir pencerede açık')
+      return write(...args)
+    }
+  return {
+    ...repo,
+    createPoem: guard(repo.createPoem),
+    renamePoem: guard(repo.renamePoem),
+    deletePoem: guard(repo.deletePoem),
+    saveDraft: guard(repo.saveDraft),
+    takeVersion: guard(repo.takeVersion),
+    renameVersion: guard(repo.renameVersion),
+    setCurrent: guard(repo.setCurrent),
+    importData: guard(repo.importData),
+    markBackedUp: guard(repo.markBackedUp),
+  }
+}

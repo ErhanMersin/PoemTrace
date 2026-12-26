@@ -2,6 +2,9 @@ import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
 import { openRepo, type Repo } from '../../src/storage/repo'
 import { createAutosave } from '../../src/ui/autosave'
+import { guardWrites } from '../../src/ui/singleWindow'
+
+const JOURNAL = 'poemtrace-unsaved'
 
 function memoryStorage() {
   const items = new Map<string, string>()
@@ -12,13 +15,30 @@ function memoryStorage() {
   }
 }
 
+/** Like the window's lock: `stolen` is what the browser knows, `held` what this window has heard. */
+function windowHold() {
+  return {
+    held: true,
+    stolen: false,
+    async confirm() {
+      return this.held && !this.stolen
+    },
+  }
+}
+
 async function setup() {
   const repo = await openRepo(crypto.randomUUID())
   const poem = await repo.createPoem('')
   const onFailing = vi.fn<(failing: boolean) => void>()
   const journal = memoryStorage()
-  const reopen = () => createAutosave(repo, onFailing, journal)
-  return { repo, poemId: poem.id, onFailing, journal, autosave: reopen(), reopen }
+  const hold = windowHold()
+  // Looked up at each call, so that a test can still replace a method of `repo`.
+  const live = new Proxy(repo, {
+    get: (target, key: keyof Repo) => (...args: unknown[]) => (target[key] as (...a: unknown[]) => unknown)(...args),
+  })
+  const reopen = () => createAutosave(repo, onFailing, windowHold(), journal)
+  const autosave = createAutosave(guardWrites(live, hold), onFailing, hold, journal)
+  return { repo, poemId: poem.id, onFailing, journal, hold, autosave, reopen }
 }
 
 const failOnce = (repo: Repo, method: 'saveDraft' | 'renamePoem' | 'takeVersion') =>
@@ -106,9 +126,10 @@ test('silinen şiirin kaydedilemeyen metni uyarıyı açık tutmaz', async () =>
 test('kayıt bitmeden kapanan uygulama açılınca son yazılanı kaydeder', async () => {
   const { repo, poemId, autosave, reopen } = await setup()
   await autosave.settled()
-  vi.spyOn(repo, 'saveDraft').mockReturnValueOnce(new Promise(() => {})) // Closed before it ends.
+  const saveDraft = vi.spyOn(repo, 'saveDraft').mockReturnValueOnce(new Promise(() => {})) // Closed before it ends.
   autosave.saveText(poemId, null, 'son harfe kadar')
   autosave.saveTitle(poemId, 'Yağmur')
+  await vi.waitFor(() => expect(saveDraft).toHaveBeenCalled())
 
   const again = reopen()
   await again.settled()
@@ -147,8 +168,101 @@ test('günlük yazılamasa da metin kaydedilir', async () => {
       throw new DOMException('dolu', 'QuotaExceededError')
     },
   }
-  const autosave = createAutosave(repo, onFailing, broken)
+  const autosave = createAutosave(repo, onFailing, windowHold(), broken)
   autosave.saveText(poemId, null, 'a')
   await autosave.settled()
   expect((await repo.getPoem(poemId))?.text).toBe('a')
+})
+
+test('kaydedemeyen pencerenin metnini yerine geçen pencere saklar', async () => {
+  const { repo, poemId, hold, autosave, reopen } = await setup()
+  await autosave.settled()
+  vi.spyOn(repo, 'saveDraft').mockRejectedValueOnce(new DOMException('dolu', 'QuotaExceededError'))
+  autosave.saveText(poemId, null, 'kıta')
+  await autosave.settled()
+
+  hold.held = false
+  await reopen().settled()
+  expect((await repo.getPoem(poemId))?.text).toBe('kıta')
+})
+
+test.each(['haberi olan', 'uykudan yeni uyanan'])('yerini kaptıran, %s pencere artık hiçbir yere yazmaz', async (kind) => {
+  const { repo, poemId, journal, hold, autosave } = await setup()
+  await autosave.settled()
+  if (kind === 'haberi olan') hold.held = false
+  hold.stolen = true
+  await repo.saveDraft(poemId, null, 'yeni pencerenin metni')
+  journal.setItem(JOURNAL, 'yeni pencerenin günlüğü')
+
+  await autosave.settled()
+  if (kind === 'haberi olan') autosave.saveText(poemId, null, 'eski')
+  await autosave.settled()
+  await expect(autosave.takeVersion({ poemId, parentId: null, name: 'x', readText: () => 'eski' })).rejects.toThrow()
+  await expect(autosave.deletePoem(poemId)).rejects.toThrow()
+  expect(await repo.getPoem(poemId)).toMatchObject({ text: 'yeni pencerenin metni', versions: [] })
+  expect(journal.getItem(JOURNAL)).toBe('yeni pencerenin günlüğü')
+})
+
+test('kayıt sürerken yerini kaptıran pencere yeni pencerenin günlüğünü silmez', async () => {
+  const { repo, poemId, journal, hold, autosave } = await setup()
+  await autosave.settled()
+  const saveDraft = repo.saveDraft
+  vi.spyOn(repo, 'saveDraft').mockImplementationOnce(async (...args) => {
+    await saveDraft(...args)
+    hold.stolen = true
+    journal.setItem(JOURNAL, 'yeni pencerenin günlüğü')
+  })
+  autosave.saveText(poemId, null, 'a')
+  await autosave.settled()
+  expect(journal.getItem(JOURNAL)).toBe('yeni pencerenin günlüğü')
+})
+
+test.each(['[{}]', '[null, 3]', '{}', 'bozuk', '[{"poemId":"x","field":"text","baseVersionId":null}]'])(
+  'bozuk günlük %s atılır, uyarı kalmaz',
+  async (content) => {
+    const { onFailing, journal, reopen } = await setup()
+    journal.setItem(JOURNAL, content)
+    const autosave = reopen()
+    await autosave.settled()
+    expect(onFailing).toHaveBeenLastCalledWith(false)
+    expect(onFailing).not.toHaveBeenCalledWith(true)
+    expect(journal.getItem(JOURNAL)).toBeNull()
+  },
+)
+
+test('ilk versiyon alındığı için reddedilen metin, o versiyonun taslağı olur', async () => {
+  const { repo, poemId, onFailing, journal, reopen } = await setup()
+  const version = await repo.takeVersion({ poemId, parentId: null, name: 'Ana hal', text: 'bir' })
+  journal.setItem(JOURNAL, JSON.stringify([{ poemId, field: 'text', baseVersionId: null, value: 'bir kıta' }]))
+  await reopen().settled()
+  expect((await repo.getPoem(poemId))?.drafts).toMatchObject([{ baseVersionId: version.id, text: 'bir kıta' }])
+  expect(journal.getItem(JOURNAL)).toBeNull()
+  expect(onFailing).toHaveBeenLastCalledWith(false)
+})
+
+test('reddedilen metin zaten bir versiyonsa atılır', async () => {
+  const { repo, poemId, journal, reopen } = await setup()
+  await repo.takeVersion({ poemId, parentId: null, name: 'Ana hal', text: 'bir' })
+  journal.setItem(JOURNAL, JSON.stringify([{ poemId, field: 'text', baseVersionId: null, value: 'bir' }]))
+  await reopen().settled()
+  expect((await repo.getPoem(poemId))?.drafts).toEqual([])
+  expect(journal.getItem(JOURNAL)).toBeNull()
+})
+
+test('reddedilen metnin yeri doluysa günlükte bekler, yer açılınca taslak olur', async () => {
+  const { repo, poemId, onFailing, journal, reopen } = await setup()
+  const first = await repo.takeVersion({ poemId, parentId: null, name: 'Ana hal', text: 'bir' })
+  await repo.saveDraft(poemId, first.id, 'başka taslak')
+  journal.setItem(JOURNAL, JSON.stringify([{ poemId, field: 'text', baseVersionId: null, value: 'bir kıta' }]))
+  const autosave = reopen()
+  autosave.saveTitle(poemId, 'Yağmur')
+  await autosave.settled()
+  expect((await repo.getPoem(poemId))?.text).toBe('başka taslak')
+  expect(journal.getItem(JOURNAL)).toContain('bir kıta')
+  expect(onFailing).toHaveBeenLastCalledWith(false)
+
+  await autosave.takeVersion({ poemId, parentId: first.id, name: 'Versiyon 2', readText: () => 'başka taslak' })
+  await reopen().settled()
+  expect((await repo.getPoem(poemId))?.text).toBe('bir kıta')
+  expect(journal.getItem(JOURNAL)).toBeNull()
 })
