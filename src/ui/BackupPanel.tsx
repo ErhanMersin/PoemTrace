@@ -11,6 +11,8 @@ const REMIND_FROM = 5
 const MAX_FILE_BYTES = 50 * 1024 * 1024
 /** The browser may still be reading the file for a while after the click that saves it. */
 const REVOKE_AFTER_MS = 60_000
+/** A file from a cloud drive may take a while; one that never comes must not hold up "Yenile" for ever. */
+const READ_LIMIT_MS = 60_000
 
 interface Result {
   text: string
@@ -112,7 +114,7 @@ export function BackupPanel({ repo, autosave, newVersions, onChanged, children }
   const restore = (file: File) =>
     run(async () => {
       if (file.size > MAX_FILE_BYTES) throw new BackupError('Dosya çok büyük, yüklenemedi. Hiçbir şey değişmedi.')
-      const { addedPoems, addedVersions } = await autosave.importBackup(async () => parseBackup(await file.text()))
+      const { addedPoems, addedVersions } = await autosave.importBackup(async () => parseBackup(await readText(file)))
       await onChanged()
       if (!addedPoems && !addedVersions) return { text: 'Her şey zaten güncel.' }
       return { text: `${addedPoems} şiir, ${addedVersions} versiyon eklendi.` }
@@ -173,6 +175,18 @@ export function BackupPanel({ repo, autosave, newVersions, onChanged, children }
       </div>
     </>
   )
+}
+
+/** The file's content. Gives up after READ_LIMIT_MS; what arrives later is not loaded. */
+function readText(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const tooLong = () => reject(new BackupError('Dosya okunamadı, çok uzun sürdü. Hiçbir şey değişmedi. Yeniden dene.'))
+    const timer = setTimeout(tooLong, READ_LIMIT_MS)
+    file
+      .text()
+      .then(resolve, reject)
+      .finally(() => clearTimeout(timer))
+  })
 }
 
 /** Date and time where the user is, as in 2026-03-01-0905: two backups of a day get two names. */

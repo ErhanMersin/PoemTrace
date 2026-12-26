@@ -12,8 +12,10 @@ export interface BackupData {
 export class BackupError extends Error {}
 
 const notOurs = () => new BackupError('Bu dosya bir PoemTrace yedeği değil.')
+const unreadable = () =>
+  new BackupError('Bu dosya okunamadı: PoemTrace yedeği değil ya da eksik inmiş. Hiçbir şey değişmedi.')
 const broken = () => new BackupError('Yedek dosyası bozuk, hiçbir şey yüklenmedi.')
-const tooNew = () => new BackupError('Bu yedek uygulamanın daha yeni bir sürümüyle alınmış.')
+const tooNew = () => new BackupError('Bu yedek uygulamanın daha yeni bir sürümüyle alınmış. Önce uygulamayı yenile.')
 
 type Fields = Record<string, unknown>
 
@@ -104,7 +106,7 @@ export function parseBackup(json: string): BackupData {
   try {
     file = JSON.parse(json.replace(/^\uFEFF/, ''))
   } catch {
-    throw notOurs()
+    throw unreadable()
   }
   if (!isObject(file) || file.app !== 'poemtrace') throw notOurs()
   if (typeof file.schema === 'number' && file.schema > 1) throw tooNew()

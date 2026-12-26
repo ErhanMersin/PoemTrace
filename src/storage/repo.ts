@@ -33,7 +33,6 @@ export interface Repo {
   exportData(): Promise<BackupData>
   /** Adds what the backup has and this device lacks (see mergeBackup); all of it or nothing. */
   importData(data: BackupData): Promise<{ addedPoems: number; addedVersions: number }>
-  poemsWithDrafts(): Promise<number>
   /** Versions made here since the last backup; all of them if there has never been one. */
   versionsSinceBackup(): Promise<number>
   /** `at` is the `exportedAt` of the backup the user now has. */
@@ -123,6 +122,11 @@ export async function openRepo(dbName = 'poemtrace'): Promise<Repo> {
       database.createObjectStore('drafts').createIndex('poemId', 'poemId')
       database.createObjectStore('positions', { keyPath: 'poemId' })
       database.createObjectStore('meta')
+    },
+    // A later release wants to upgrade while this window is still open: get out of its way. Writes
+    // made here afterwards fail, so they are reported and stay in the journal.
+    blocking(_currentVersion, _blockedVersion, event) {
+      ;(event.target as IDBDatabase).close()
     },
   })
 
@@ -315,12 +319,6 @@ export async function openRepo(dbName = 'poemtrace'): Promise<Repo> {
           await meta.put([...imported, ...added.map((v) => v.id)], 'importedVersionIds')
         }
         return { addedPoems: merged.addedPoems, addedVersions: merged.addedVersions }
-      }),
-
-    poemsWithDrafts: () =>
-      transact(db, ['drafts'], 'readonly', async (tx) => {
-        const drafts = await tx.objectStore('drafts').getAll()
-        return new Set(drafts.map((d) => d.poemId)).size
       }),
 
     versionsSinceBackup: () =>

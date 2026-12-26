@@ -4,7 +4,8 @@
 
 - **Versiyon al** dediğinde şiirin o anki hali bir isimle saklanır. Saklanan metin bir daha değişmez.
 - Eski bir versiyona dönüp (**Buradan devam et**) yeni versiyon alırsan ağaçta yeni bir dal açılır.
-- İnternetsiz çalışır. Hesap açmak gerekmez, şiirlerin hiçbir yere gönderilmez, yalnızca telefonunda durur.
+- İnternetsiz çalışır. Hesap açmak gerekmez, şiirlerin hiçbir yere gönderilmez, yalnızca kullandığın cihazda durur.
+- Her cihazın kendi ayrı kopyası vardır. Bilgisayarda açtığında telefondaki şiirler görünmez; görmek için telefonda aldığın yedeği orada yüklemen gerekir.
 
 ## Telefona kurulum
 
@@ -41,6 +42,8 @@ Dosyayı o cihaza aktar, uygulamayı aç, **Yedekten yükle**'ye dokun ve dosyay
 - Gizli sekmede yazılanlar sekme kapanınca yok olur.
 
 Silinen şiirler yalnızca yedek dosyasından geri gelir.
+
+Şiirler ayrıca uygulamanın **site adresine** bağlıdır. Adres bir gün değişirse yeni adreste boş bir liste görürsün; şiirleri yedekle taşıman gerekir: eski adreste **Yedek al**, yeni adreste **Yedekten yükle**.
 
 ## Geliştirici notları
 

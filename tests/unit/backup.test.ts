@@ -6,7 +6,8 @@ import type { Poem, Version } from '../../src/domain/types'
 
 const NOT_OURS = 'Bu dosya bir PoemTrace yedeği değil.'
 const BROKEN = 'Yedek dosyası bozuk, hiçbir şey yüklenmedi.'
-const TOO_NEW = 'Bu yedek uygulamanın daha yeni bir sürümüyle alınmış.'
+const TOO_NEW = 'Bu yedek uygulamanın daha yeni bir sürümüyle alınmış. Önce uygulamayı yenile.'
+const UNREADABLE = 'Bu dosya okunamadı: PoemTrace yedeği değil ya da eksik inmiş. Hiçbir şey değişmedi.'
 
 const poem = (id: string, extra: Partial<Poem> = {}): Poem => ({
   id,
@@ -75,8 +76,6 @@ describe('yedek dosyasını okuma', () => {
   })
 
   test.each([
-    ['json değil', 'merhaba'],
-    ['boş dosya', ''],
     ['başka json', '{"a":1}'],
     ['null', 'null'],
     ['dizi', '[]'],
@@ -84,6 +83,15 @@ describe('yedek dosyasını okuma', () => {
   ])('%s reddedilir: bizim yedeğimiz değil', (_ad, json) => {
     expect(() => parseBackup(json)).toThrow(BackupError)
     expect(() => parseBackup(json)).toThrow(NOT_OURS)
+  })
+
+  test.each([
+    ['json değil', 'merhaba'],
+    ['boş dosya', ''],
+    ['yarım inmiş yedek', JSON.stringify(valid()).slice(0, -10)],
+  ])('%s: okunamadığı söylenir', (_ad, json) => {
+    expect(() => parseBackup(json)).toThrow(BackupError)
+    expect(() => parseBackup(json)).toThrow(UNREADABLE)
   })
 
   test('yeni şema reddedilir, içeriği tanınmasa da', () => {
@@ -400,14 +408,15 @@ describe('depo', () => {
   })
 
   test('taslağı olan şiirler bir kez sayılır', async () => {
-    expect(await a.poemsWithDrafts()).toBe(0)
+    const withDrafts = async () => (await a.listPoems()).filter((summary) => summary.hasDraft).length
+    expect(await withDrafts()).toBe(0)
     const { p, ana, k1 } = await seed(a)
     await seed(a)
     await a.saveDraft(p.id, ana.id, 'x')
     await a.saveDraft(p.id, k1.id, 'y')
     const fresh = await a.createPoem('Yeni')
     await a.saveDraft(fresh.id, null, 'z')
-    expect(await a.poemsWithDrafts()).toBe(2)
+    expect(await withDrafts()).toBe(2)
   })
 
   test('yedekten sonra alınan versiyonlar sayılır, yüklenenler sayılmaz', async () => {

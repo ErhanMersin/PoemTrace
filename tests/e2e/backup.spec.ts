@@ -4,12 +4,15 @@ import {
   depths,
   doubleTap,
   failWrites,
+  finishReading,
   newPoem,
   openList,
   openTree,
   pause,
   previewText,
   restoreWrites,
+  slowReading,
+  SNOW_BACKUP,
   takeVersion,
   treeRow,
 } from './helpers'
@@ -20,6 +23,7 @@ const SAVED = "Yedek kaydedildi. Dosyayı telefonun dışında da bir yerde sakl
 const started = (name: string) =>
   `Yedek indiriliyor: ${name}. İndirilenler klasöründe dosyayı görünce “Dosya indi”ye dokun.`
 const NOT_OURS = 'Bu dosya bir PoemTrace yedeği değil.'
+const UNREADABLE = 'Bu dosya okunamadı: PoemTrace yedeği değil ya da eksik inmiş. Hiçbir şey değişmedi.'
 
 const panel = (page: Page) => page.getByRole('region', { name: 'Yedek' })
 const exportButton = (page: Page) => panel(page).getByRole('button', { name: 'Yedek al' })
@@ -174,7 +178,7 @@ test('iki cihazda devam edilen şiir iki dal olur, taslak durur, aynı dosya ço
 test('bozuk dosya hata verir, şiirler durur, aynı dosya yeniden seçilebilir', async ({ page }) => {
   await onePoem(page)
   await choose(page, 'merhaba')
-  await expect(page.getByRole('alert')).toHaveText(NOT_OURS)
+  await expect(page.getByRole('alert')).toHaveText(UNREADABLE)
   await expect(items(page)).toHaveCount(1)
   await expect(picker(page)).toHaveValue('')
 
@@ -186,6 +190,9 @@ test('bozuk dosya hata verir, şiirler durur, aynı dosya yeniden seçilebilir',
 test('metin olmayan ve çok büyük dosya mesajla biter', async ({ page }) => {
   await onePoem(page)
   await choose(page, 4096)
+  await expect(page.getByRole('alert')).toHaveText(UNREADABLE)
+
+  await choose(page, '{"a":1}')
   await expect(page.getByRole('alert')).toHaveText(NOT_OURS)
 
   await choose(page, 60 * 1024 * 1024)
@@ -515,4 +522,40 @@ test('yedek bölümü 360 pikselde taşmaz, dokunma hedefleri yeterli', async ({
     const box = (await target.boundingBox())!
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
   }
+})
+
+test('yedek okunurken şiir açılır, yazılan saklanır, listeye dönünce yüklenen de gelir', async ({ page }) => {
+  await onePoem(page)
+  await slowReading(page)
+  await choose(page, SNOW_BACKUP)
+  await page.getByRole('link', { name: 'Yağmur' }).click()
+  await page.getByLabel('Şiirin').fill('bir iki')
+  await openList(page)
+  await page.getByRole('link', { name: 'Yağmur' }).click()
+  await expect(page.getByLabel('Şiirin')).toHaveValue('bir iki')
+  await openList(page)
+  await expect(items(page)).toHaveCount(1)
+
+  await finishReading(page)
+  await expect(items(page)).toHaveCount(2)
+  await page.reload()
+  await page.getByRole('link', { name: 'Yağmur' }).click()
+  await expect(page.getByLabel('Şiirin')).toHaveValue('bir iki')
+})
+
+test('okunması bitmeyen dosya bir dakika sonra hata verir, sonradan yüklenmez', async ({ page }) => {
+  await page.clock.install()
+  await page.reload()
+  await onePoem(page)
+  await slowReading(page)
+  await choose(page, SNOW_BACKUP)
+  await page.clock.fastForward(50_000)
+  await expect(picker(page)).toHaveAttribute('aria-disabled', 'true')
+  await page.clock.fastForward(11_000)
+  await expect(page.getByRole('alert')).toHaveText('Dosya okunamadı, çok uzun sürdü. Hiçbir şey değişmedi. Yeniden dene.')
+  await expect(picker(page)).toHaveAttribute('aria-disabled', 'false')
+
+  await finishReading(page)
+  await page.reload()
+  await expect(items(page)).toHaveCount(1)
 })

@@ -26,8 +26,16 @@ export interface Autosave {
    */
   switchTo(poemId: string, versionId: string, wanted: () => boolean): Promise<boolean>
   deletePoem(poemId: string): Promise<void>
-  /** Reads and merges a backup, after the saves before it. So settled() waits for it, too. */
+  /**
+   * Reads a backup, then merges it after the saves before it. Only the merge is queued: a file may
+   * take long to arrive, and no screen waits for that.
+   */
   importBackup(read: () => Promise<BackupData>): ReturnType<Repo['importData']>
+  /**
+   * Undefined if no import is being read or merged. Else it resolves once none is: false if one of
+   * them failed. Never rejects.
+   */
+  runningImport(): Promise<boolean> | undefined
   /** Resolves once everything asked for so far has been tried: true if all typed is stored. Never rejects. */
   settled(): Promise<boolean>
   /** What could not be stored yet. It is newer than what the repo returns. */
@@ -87,6 +95,7 @@ export function createAutosave(
   /** Left by the last window. What finds no place stays in the journal for the next start. */
   const found = new Set(parseJournal(journal.getItem(JOURNAL_KEY)))
   let last: Promise<unknown> = Promise.resolve()
+  let importing: Promise<boolean> | undefined
 
   function updateJournal(): void {
     if (!hold.held) return
@@ -201,11 +210,25 @@ export function createAutosave(
         await forget((save) => save.poemId === poemId)
       }),
 
-    importBackup: (read) =>
-      inOrder(async () => {
-        await storeUnsaved()
-        return repo.importData(await read())
-      }),
+    importBackup: (read) => {
+      const imported = read().then((data) =>
+        inOrder(async () => {
+          await storeUnsaved()
+          return repo.importData(data)
+        }),
+      )
+      const succeeded = imported.then(
+        () => true,
+        () => false,
+      )
+      const all: Promise<boolean> = Promise.all([importing ?? true, succeeded]).then(([before, now]) => {
+        if (importing === all) importing = undefined
+        return before && now
+      })
+      importing = all
+      return imported
+    },
+    runningImport: () => importing,
 
     settled: () =>
       inOrder(async () => {

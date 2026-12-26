@@ -102,6 +102,23 @@ export function holdAlone(show: { active: (hold: Hold) => void; blocked: (takeOv
   else queue(false)
 }
 
+/** What each method of the repo does. One missing here does not compile. */
+const ACCESS: Record<keyof Repo, 'read' | 'write'> = {
+  listPoems: 'read',
+  createPoem: 'write',
+  renamePoem: 'write',
+  deletePoem: 'write',
+  getPoem: 'read',
+  saveDraft: 'write',
+  takeVersion: 'write',
+  renameVersion: 'write',
+  setCurrent: 'write',
+  exportData: 'read',
+  importData: 'write',
+  versionsSinceBackup: 'read',
+  markBackedUp: 'write',
+}
+
 /** The repo for a window that may lose its hold: from then on every write is refused. */
 export function guardWrites(repo: Repo, hold: Hold): Repo {
   const guard =
@@ -110,16 +127,11 @@ export function guardWrites(repo: Repo, hold: Hold): Repo {
       if (!(await hold.confirm())) throw new Error('Şiirler başka bir pencerede açık')
       return write(...args)
     }
-  return {
-    ...repo,
-    createPoem: guard(repo.createPoem),
-    renamePoem: guard(repo.renamePoem),
-    deletePoem: guard(repo.deletePoem),
-    saveDraft: guard(repo.saveDraft),
-    takeVersion: guard(repo.takeVersion),
-    renameVersion: guard(repo.renameVersion),
-    setCurrent: guard(repo.setCurrent),
-    importData: guard(repo.importData),
-    markBackedUp: guard(repo.markBackedUp),
-  }
+  const methods = Object.keys(ACCESS) as (keyof Repo)[]
+  return Object.fromEntries(
+    methods.map((name) => {
+      const method = repo[name] as (...args: unknown[]) => Promise<unknown>
+      return [name, ACCESS[name] === 'write' ? guard(method) : method]
+    }),
+  ) as unknown as Repo
 }

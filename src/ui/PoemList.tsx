@@ -30,7 +30,11 @@ export function PoemList({ repo, autosave }: { repo: Repo; autosave: Autosave })
       setLoadFailed(true)
     }
   }
-  useEffect(() => void load(), [])
+  useEffect(() => {
+    void load()
+    // A file chosen before the user left this screen may still be on its way; show what it brings.
+    void autosave.runningImport()?.then(load)
+  }, [])
 
   async function create() {
     if (creating.current) return

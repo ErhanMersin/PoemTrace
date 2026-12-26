@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { openRepo, type Repo } from '../../src/storage/repo'
 import type { Version } from '../../src/domain/types'
+import { upgrade } from './upgrade'
 
 let dbName: string
 let repo: Repo
@@ -70,6 +71,13 @@ describe('şiirler', () => {
   test('olmayan şiir yeniden adlandırılamaz', async () => {
     await expect(repo.renamePoem('yok', 'Kar')).rejects.toThrow('Şiir bulunamadı')
     expect(await repo.listPoems()).toEqual([])
+  })
+
+  test('sonraki sürümün yükseltmesini açık bağlantı engellemez', async () => {
+    await seed()
+    const later = await upgrade(dbName)
+    expect(later.version).toBe(2)
+    later.close()
   })
 
   test('veriler depo yeniden açılınca yerindedir', async () => {

@@ -22,8 +22,15 @@ export function App({ repo, hold }: { repo: Repo; hold: Hold }) {
         </p>
       )}
       {screen(route, { repo, autosave })}
-      {/* Everything typed is stored, and no other window has taken the poems meanwhile. */}
-      <UpdateBar maySafely={async () => (await autosave.settled()) && (await hold.confirm())} />
+      {/*
+        No file is still on its way into the poems, everything typed is stored, and no other window has
+        taken the poems meanwhile. After an import that failed it stays, so that the message is seen.
+      */}
+      <UpdateBar
+        maySafely={async () =>
+          (await autosave.runningImport()) !== false && (await autosave.settled()) && (await hold.confirm())
+        }
+      />
     </>
   )
 }

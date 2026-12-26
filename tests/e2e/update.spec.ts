@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
 import { build } from 'vite'
-import { failWrites, newPoem, openList, takeVersion } from './helpers'
+import { failWrites, finishReading, newPoem, openList, slowReading, SNOW_BACKUP, takeVersion } from './helpers'
 import { serve } from './site'
 
 /** What the webServer of the config has built. */
@@ -397,5 +397,59 @@ test('yeni çıkan çubuk, yapılmakta olan dokunuşu almaz', async ({ page }) =
   expect(await waiting(page)).toBe(true)
 
   await tapRenew(page)
+  await expectNext(page)
+})
+
+/** From the list: chooses a backup whose reading ends only at finishReading(). */
+async function chooseSlowFile(page: Page): Promise<void> {
+  await slowReading(page)
+  await page.getByLabel('Yedekten yükle').setInputFiles({
+    name: 'yedek.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(SNOW_BACKUP),
+  })
+}
+
+test('Yenile okunmakta olan yedeği bekler, başka ekranlar beklemez', async ({ page }) => {
+  await open(page)
+  await write(page)
+  await openList(page)
+  await publishNext(page)
+  await expect(offer(page)).toBeVisible()
+  await mark(page)
+  await chooseSlowFile(page)
+  await tapRenew(page)
+  await page.getByRole('link', { name: 'Yağmur' }).click()
+  await field(page).fill('bir iki üç')
+  await page.waitForTimeout(1000)
+  expect(await sameDocument(page)).toBe(true)
+  expect(await waiting(page)).toBe(true)
+
+  await finishReading(page)
+  await expectNext(page)
+  await expect(field(page)).toHaveValue('bir iki üç')
+  await openList(page)
+  await expect(page.getByTestId('poem-item')).toHaveCount(2)
+})
+
+test('okunması bitmeyen dosya Yenile düğmesini sonsuza dek kilitlemez, hatası görünür kalır', async ({ page }) => {
+  await page.clock.install()
+  await open(page)
+  await write(page)
+  await openList(page)
+  await publishNext(page)
+  await expect(offer(page)).toBeVisible()
+  await mark(page)
+  await chooseSlowFile(page)
+  await page.clock.fastForward(1_000)
+  await renew(page).click()
+  await expect(renew(page)).toHaveAttribute('aria-disabled', 'true')
+
+  await page.clock.fastForward(61_000)
+  await expect(page.getByRole('alert')).toContainText('Dosya okunamadı, çok uzun sürdü.')
+  await expect(renew(page)).toHaveAttribute('aria-disabled', 'false')
+  expect(await sameDocument(page)).toBe(true)
+
+  await renew(page).click()
   await expectNext(page)
 })

@@ -17,6 +17,7 @@ test.beforeEach(async ({ page }) => {
 test('ikinci pencere bekler, birincisi kapanınca kendiliğinden sürer', async ({ page, context }) => {
   await newPoem(page, 'Yağmur', 'bir')
   const second = await openSecond(context)
+  await expect(second.getByText('Şiirlerin güvende. Burada devam etmek için “Burada kullan”a dokun.')).toBeVisible()
   await expect(second.getByRole('button', { name: 'Yeni şiir' })).toHaveCount(0)
   await expect(page.getByLabel('Şiirin')).toHaveValue('bir')
 

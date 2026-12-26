@@ -129,3 +129,26 @@ export const previewText = async (page: Page) => {
   const lines = await page.locator('[data-diff=same], [data-diff=added]').allTextContents()
   return lines.join('\n')
 }
+
+/** A backup file with one poem, "Kar", of one version. */
+export const SNOW_BACKUP = JSON.stringify({
+  app: 'poemtrace',
+  schema: 1,
+  exportedAt: 1,
+  poems: [{ id: 'p', title: 'Kar', titleUpdatedAt: 1, createdAt: 1 }],
+  versions: [{ id: 'v', poemId: 'p', parentId: null, name: 'Ana hal', nameUpdatedAt: 1, text: 'kar', createdAt: 1 }],
+})
+
+/** A file whose reading ends only at finishReading(), as one still on its way from a cloud drive. */
+export async function slowReading(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const { text } = Blob.prototype
+    Blob.prototype.text = function () {
+      return new Promise((resolve) => Object.assign(window, { finishReading: () => resolve(text.call(this)) }))
+    }
+  })
+}
+
+export async function finishReading(page: Page): Promise<void> {
+  await page.evaluate(() => (window as unknown as { finishReading(): void }).finishReading())
+}

@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
 import { openRepo, type Repo } from '../../src/storage/repo'
-import { createAutosave } from '../../src/ui/autosave'
+import { createAutosave, type Autosave } from '../../src/ui/autosave'
 import { guardWrites } from '../../src/ui/singleWindow'
+import { upgrade } from './upgrade'
 
 const JOURNAL = 'poemtrace-unsaved'
 
@@ -322,20 +323,75 @@ test('reddedilen metin zaten o anki versiyonun taslağıysa atılır, sonradan g
   expect((await repo.getPoem(poemId))?.text).toBe('bir')
 })
 
-test('yedek yüklemesi sırasında gelen bekleme, yükleme bitmeden dönmez', async () => {
-  const { repo, autosave } = await setup()
-  let read = () => {}
-  const file = new Promise<void>((resolve) => (read = resolve))
-  const imported = autosave.importBackup(async () => {
-    await file
-    const data = await repo.exportData()
-    return { ...data, poems: [], versions: [] }
-  })
-  let settled = false
-  const waited = autosave.settled().then(() => (settled = true))
-  await new Promise((resolve) => setTimeout(resolve, 20))
-  expect(settled).toBe(false)
-  read()
+/** An import of an empty backup whose file is read only when `finish` or `fail` is called. */
+function slowImport(autosave: Autosave) {
+  let finish = () => {}
+  let fail = () => {}
+  const imported = autosave.importBackup(
+    () =>
+      new Promise((resolve, reject) => {
+        finish = () => resolve({ app: 'poemtrace', schema: 1, exportedAt: 1, poems: [], versions: [] })
+        fail = () => reject(new Error('okunamadı'))
+      }),
+  )
+  return { imported, finish: () => finish(), fail: () => fail() }
+}
+
+const pause = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+test('yedek yüklemesi sırasında gelen Yenile beklemesi, yükleme bitmeden dönmez', async () => {
+  const { autosave } = await setup()
+  expect(autosave.runningImport()).toBeUndefined()
+  const { imported, finish } = slowImport(autosave)
+  let ended: boolean | undefined
+  const waited = autosave.runningImport()!.then((ok) => (ended = ok))
+  await pause()
+  expect(ended).toBeUndefined()
+  finish()
   await expect(imported).resolves.toEqual({ addedPoems: 0, addedVersions: 0 })
   await waited
+  expect(ended).toBe(true)
+  expect(autosave.runningImport()).toBeUndefined()
+})
+
+test('biri okunamayan iki yükleme ikisi de bitince başarısız sayılır', async () => {
+  const { autosave } = await setup()
+  const first = slowImport(autosave)
+  const second = slowImport(autosave)
+  let ended: boolean | undefined
+  const waited = autosave.runningImport()!.then((ok) => (ended = ok))
+  first.fail()
+  await expect(first.imported).rejects.toThrow('okunamadı')
+  await pause()
+  expect(ended).toBeUndefined()
+  second.finish()
+  await waited
+  expect(ended).toBe(false)
+})
+
+test('dosya okunurken yazılan saklanır, ekranlar beklemez', async () => {
+  const { repo, poemId, autosave } = await setup()
+  const { imported, finish } = slowImport(autosave)
+  autosave.saveText(poemId, null, 'a')
+  expect(await autosave.settled()).toBe(true)
+  expect((await repo.getPoem(poemId))?.text).toBe('a')
+  await autosave.takeVersion({ poemId, parentId: null, name: 'Ana hal', readText: () => 'a' })
+  finish()
+  await imported
+})
+
+test('sonraki sürüm depoyu yükseltince eski penceredeki kayıt görünür biçimde başarısız olur', async () => {
+  const name = crypto.randomUUID()
+  const repo = await openRepo(name)
+  const poem = await repo.createPoem('')
+  const onFailing = vi.fn<(failing: boolean) => void>()
+  const journal = memoryStorage()
+  const autosave = createAutosave(repo, onFailing, windowHold(), journal)
+  await autosave.settled()
+
+  ;(await upgrade(name)).close()
+  autosave.saveText(poem.id, null, 'kaybolmasın')
+  expect(await autosave.settled()).toBe(false)
+  expect(onFailing).toHaveBeenLastCalledWith(true)
+  expect(journal.getItem(JOURNAL)).toContain('kaybolmasın')
 })
