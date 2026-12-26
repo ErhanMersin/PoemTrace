@@ -103,6 +103,27 @@ export function BackupView({ repo, autosave }: { repo: Repo; autosave: Autosave 
       <p class="backup-hint">
         {possible.length ? 'Dosyaya girecek şiirleri ekle.' : 'Yedeklenecek versiyon yok. Önce bir şiirde versiyon al.'}
       </p>
+      {/* Over the list and not at the foot: there a phone's own bar may cover them until one scrolls. */}
+      {!result && possible.length > 0 && (
+        <div class="backup-buttons">
+          <button class="button" onClick={() => void goUp({ screen: 'list' })}>
+            İptal
+          </button>
+          <button class="button primary" aria-disabled={!chosen.size || busy} onClick={() => chosen.size && void backUp()}>
+            {chosen.size ? `${chosen.size} şiiri yedekle` : 'Şiir eklenmedi'}
+          </button>
+        </div>
+      )}
+      <JobResult result={result}>
+        {unconfirmed && (
+          <button class="button primary" onClick={() => void confirmArrived(unconfirmed)}>
+            Dosya indi
+          </button>
+        )}
+        <button class="button quiet" onClick={() => (finished ? void goUp({ screen: 'list' }) : dismiss())}>
+          Kapat
+        </button>
+      </JobResult>
       <ul>
         {poems.map(({ poem, versionCount }) => {
           const title = shownTitle(poem.title)
@@ -126,26 +147,6 @@ export function BackupView({ repo, autosave }: { repo: Repo; autosave: Autosave 
           )
         })}
       </ul>
-      {!result && possible.length > 0 && (
-        <footer class="backup-foot">
-          <button class="button" onClick={() => void goUp({ screen: 'list' })}>
-            İptal
-          </button>
-          <button class="button primary" aria-disabled={!chosen.size || busy} onClick={() => chosen.size && void backUp()}>
-            {chosen.size ? `${chosen.size} şiiri yedekle` : 'Şiir eklenmedi'}
-          </button>
-        </footer>
-      )}
-      <JobResult result={result}>
-        {unconfirmed && (
-          <button class="button primary" onClick={() => void confirmArrived(unconfirmed)}>
-            Dosya indi
-          </button>
-        )}
-        <button class="button quiet" onClick={() => (finished ? void goUp({ screen: 'list' }) : dismiss())}>
-          Kapat
-        </button>
-      </JobResult>
     </main>
   )
 }

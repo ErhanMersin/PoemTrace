@@ -303,7 +303,7 @@ test('versiyon yoksa yedeklenecek bir şey yoktur', async ({ page }) => {
   await expect(nothing).toBeVisible()
   await expect(choices(page)).toHaveCount(1)
   await expect(addAll(page)).toHaveCount(0)
-  await expect(page.getByRole('contentinfo')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Şiir eklenmedi' })).toHaveCount(0)
 })
 
 test('hatırlatma 5. versiyonda çıkar, dosya indi denince kaybolur', async ({ page }) => {
@@ -660,3 +660,20 @@ for (const gap of [40, 250]) {
     expect(downloads).toHaveLength(0)
   })
 }
+
+test('yedek düğmeleri ve sonucu listenin üstündedir: altta telefonun çubuğu örtebilir', async ({ page }) => {
+  await seedPoems(page, 20)
+  await exportButton(page).click()
+  const list = async () => (await page.locator('.backup-view ul').boundingBox())!.y
+  const foot = async (name: string) => {
+    const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!
+    return box.y + box.height
+  }
+  expect(await foot('İptal')).toBeLessThanOrEqual(await list())
+  expect(await foot('Şiir eklenmedi')).toBeLessThanOrEqual(await list())
+  await addAll(page).click()
+  await save(page).click()
+  await expect(arrived(page)).toBeVisible()
+  expect(await foot('Dosya indi')).toBeLessThanOrEqual(await list())
+  expect(await foot('Kapat')).toBeLessThanOrEqual(await list())
+})
