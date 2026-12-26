@@ -655,6 +655,12 @@ ul {
   left: 0;
   width: var(--space-4);
   text-align: center;
+}
+
+/* Kept out of a copied selection; screen readers still read all of it. */
+.text-line .sign,
+.text-line .visually-hidden,
+.text-line.removed {
   user-select: none;
 }
 

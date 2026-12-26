@@ -105,10 +105,14 @@ export function VersionPreview({ repo, autosave, poemId, versionId }: Props) {
   )
 }
 
+/**
+ * Copied text is the version's own, for pasting into another: a `div` per line gives one line break
+ * each, the `br` keeps an empty line, and what is not the version's cannot be selected (styles.css).
+ */
 function TextLine({ line: { type, text } }: { line: DiffLine }) {
   const mark = type === 'same' ? undefined : MARKS[type]
   return (
-    <p class={`text-line ${type}`} data-testid="text-line">
+    <div class={`text-line ${type}`} data-testid="text-line">
       {mark && (
         <>
           <span class="sign" aria-hidden="true">
@@ -118,6 +122,7 @@ function TextLine({ line: { type, text } }: { line: DiffLine }) {
         </>
       )}
       <span data-diff={type}>{text}</span>
-    </p>
+      {!text && <br />}
+    </div>
   )
 }
