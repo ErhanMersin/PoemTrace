@@ -765,13 +765,8 @@ ul {
   border: 0;
 }
 
-.carry-gap,
 .carry-left-out {
   color: var(--ink-soft);
-}
-
-.carry-gap {
-  line-height: 1;
 }
 
 .carry-left-out p {

@@ -69,16 +69,14 @@ test('değişiklik seçilen versiyonlara uygulanır, her biri yeni versiyon olur
   await expect(take(page)).toHaveText('1 versiyon al')
 
   const kısa = target(page, '2. kıta, kısa')
+  await expect(page.getByTestId('carry-target').locator('[data-diff]')).toHaveCount(0)
+  await kısa.getByRole('button', { name: 'Önizle' }).click()
   await expect(kısa.locator('[data-diff=added]')).toHaveText(['Akşam indi şehre'])
   await expect(kısa.locator('[data-diff=same]')).toHaveText(['yeni giriş', '', 'sustu herkes'])
-  await expect(kısa.getByRole('button')).toHaveCount(0)
-  const ikinci = target(page, '2. kıta')
-  await expect(ikinci.locator('[data-diff=added]')).toHaveText(['Akşam indi şehre'])
-  await expect(ikinci.locator('[data-diff=same]')).toHaveText(['sustu herkes'])
-  await ikinci.getByRole('button', { name: 'Tamamı' }).click()
-  await expect(ikinci.locator('[data-diff=same]')).toHaveText(['sustu herkes', '', 'bambaşka'])
-  await ikinci.getByRole('button', { name: 'Kısalt' }).click()
-  await expect(ikinci.locator('[data-diff=same]')).toHaveText(['sustu herkes'])
+  await expect(target(page, '2. kıta').locator('[data-diff]')).toHaveCount(0)
+  await expect(box(page, '2. kıta, kısa')).toBeChecked()
+  await kısa.getByRole('button', { name: 'Gizle' }).click()
+  await expect(kısa.locator('[data-diff]')).toHaveCount(0)
 
   await box(page, '2. kıta').check()
   await expect(page.getByLabel('Değişikliğin adı')).toHaveValue('akşam')
@@ -114,6 +112,8 @@ test('değişikliğin bir kısmı uyuyorsa ne olacağı ve ne olmayacağı gör�
   const row = target(page, 'Başka')
   await expect(box(page, 'Başka')).not.toBeChecked()
   await expect(row).toContainText('2 değişiklikten 1 tanesi uyuyor')
+  await expect(row.getByTestId('carry-left-out')).toHaveCount(0)
+  await row.getByRole('button', { name: 'Önizle' }).click()
   const result = row.getByTestId('carry-result')
   await expect(result.locator('[data-diff=removed]')).toHaveText(['bir'])
   await expect(result.locator('[data-diff=added]')).toHaveText(['BİR'])
@@ -239,7 +239,7 @@ test('uzun adlarla 360 pikselde taşmaz, dokunma hedefleri yeterli', async ({ pa
   await newPoem(page, 'Akşam', '')
   await seedVersions(page, VERSIONS.map((v) => ({ ...v, name: `${v.name} ${long}` })), 'ak')
   await openCarry(page, `akşam ${long}`)
-  await page.getByRole('button', { name: 'Tamamı' }).first().click()
+  await page.getByRole('button', { name: 'Önizle' }).first().click()
   expect(
     await page.evaluate(() =>
       [document.documentElement, ...document.querySelectorAll('.preview-body')].every((el) => el.scrollWidth <= el.clientWidth),

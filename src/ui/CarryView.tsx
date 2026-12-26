@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { canTake, carryTargets, type CarryTarget } from '../domain/carry'
-import { aroundChanges, diffLines } from '../domain/diff'
+import { diffLines } from '../domain/diff'
 import type { Version } from '../domain/types'
 import type { PoemState, Repo } from '../storage/repo'
 import type { Autosave } from './autosave'
@@ -171,12 +171,10 @@ interface FittingProps {
 }
 
 function Fitting({ target: { version, carried, isTip }, chosen, draft, onChoose }: FittingProps) {
-  const [whole, setWhole] = useState(false)
-  const lines = useMemo(() => diffLines(version.text, carried.text), [])
-  const excerpt = useMemo(() => aroundChanges(lines), [])
+  const [open, setOpen] = useState(false)
   const notes = [
     carried.fitted < carried.total && `${carried.total} değişiklikten ${carried.fitted} tanesi uyuyor.`,
-    carried.fitted === carried.total && !carried.sure && 'Yerinden emin olunamadı, aşağıdan bak.',
+    carried.fitted === carried.total && !carried.sure && 'Yerinden emin olunamadı, önizlemesine bak.',
     !isTip && 'Altında başka versiyon var, yeni dal açılır.',
     draft && 'Taslağı var. Taslak bu versiyonda kalır, yenisine girmez.',
   ].filter((note) => note !== false)
@@ -194,25 +192,19 @@ function Fitting({ target: { version, carried, isTip }, chosen, draft, onChoose 
             ))}
           </span>
         </label>
-        {excerpt.includes(null) && (
-          <button class="button quiet" aria-expanded={whole} onClick={() => setWhole(!whole)}>
-            {whole ? 'Kısalt' : 'Tamamı'}
-            <span class="visually-hidden">: {version.name}</span>
-          </button>
-        )}
+        <button class="button quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'Gizle' : 'Önizle'}
+          <span class="visually-hidden">: {version.name}</span>
+        </button>
       </div>
-      <div class="version-text carry-result" data-testid="carry-result">
-        {(whole ? lines : excerpt).map((line, i) =>
-          line ? (
+      {open && (
+        <div class="version-text" data-testid="carry-result">
+          {diffLines(version.text, carried.text).map((line, i) => (
             <TextLine key={i} line={line} />
-          ) : (
-            <div key={i} class="text-line carry-gap">
-              <span aria-hidden="true">⋯</span>
-            </div>
-          ),
-        )}
-      </div>
-      {carried.leftOut.length > 0 && (
+          ))}
+        </div>
+      )}
+      {open && carried.leftOut.length > 0 && (
         <div class="carry-left-out" data-testid="carry-left-out">
           <p>Burada yeri bulunamadı, uygulanmayacak:</p>
           <div class="version-text">

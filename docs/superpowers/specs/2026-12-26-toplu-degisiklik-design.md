@@ -18,7 +18,7 @@ Birkaç dalda ortak olan bir yeri bir kez değiştirip, seçilen versiyonların 
 
 1. Bir versiyonda değişiklik yapılır, "Versiyon al" denir.
 2. O versiyonun önizlemesinde **Başka versiyonlara da uygula** düğmesi vardır. Üst versiyonu yoksa ya da uygulanacak başka versiyon yoksa düğme çıkmaz.
-3. Ekran değişikliği, değişikliğin adını ve versiyonları gösterir. Uyan her versiyonun altında, orada değişecek dizeler komşularıyla birlikte baştan görünür; "Tamamı" şiirin bütününü açar. Yeri bulunamayan değişiklikler "uygulanmayacak" diye ayrıca yazar.
+3. Ekran değişikliği, değişikliğin adını ve versiyonları gösterir. Listede yalnızca adlar ve kısa notlar vardır; "Önizle" o versiyonun yeni halini açar. Yeri bulunamayan değişiklikler orada "uygulanmayacak" diye ayrıca yazar.
 4. Seçilenlerin yeni versiyonları birlikte kaydedilir. Biri kaydedilemezse hiçbiri kaydedilmez.
 
 ## Kurallar
