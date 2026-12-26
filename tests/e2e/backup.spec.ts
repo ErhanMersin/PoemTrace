@@ -641,3 +641,22 @@ test('okunması bitmeyen dosya bir dakika sonra hata verir, sonradan yüklenmez'
   await page.reload()
   await expect(items(page)).toHaveCount(1)
 })
+
+for (const gap of [40, 250]) {
+  test(`İptal dosya indirmeden listeye döner, seçim unutulur, ${gap} ms çift dokunuşta da`, async ({ page }) => {
+    await seedPoems(page, 20)
+    const downloads: Download[] = []
+    page.on('download', (download) => downloads.push(download))
+    await chooseAll(page)
+    const cancel = page.getByRole('button', { name: 'İptal' })
+    const box = (await cancel.boundingBox())!
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
+    await pause(page)
+    await doubleTap(page, cancel, gap)
+    await expect(items(page)).toHaveCount(20)
+    await expect(reminder(page)).toContainText('20 versiyon')
+    await exportButton(page).click()
+    await expect(page.getByRole('button', { name: 'Şiir eklenmedi' })).toBeVisible()
+    expect(downloads).toHaveLength(0)
+  })
+}

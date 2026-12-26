@@ -451,12 +451,14 @@ ul {
 }
 
 .backup-foot {
+  display: flex;
+  gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--line);
 }
 
-.backup-foot .button {
-  width: 100%;
+.backup-foot .primary {
+  flex: 1;
 }
 
 /* Editor */

@@ -128,6 +128,9 @@ export function BackupView({ repo, autosave }: { repo: Repo; autosave: Autosave 
       </ul>
       {!result && possible.length > 0 && (
         <footer class="backup-foot">
+          <button class="button" onClick={() => void goUp({ screen: 'list' })}>
+            İptal
+          </button>
           <button class="button primary" aria-disabled={!chosen.size || busy} onClick={() => chosen.size && void backUp()}>
             {chosen.size ? `${chosen.size} şiiri yedekle` : 'Şiir eklenmedi'}
           </button>
