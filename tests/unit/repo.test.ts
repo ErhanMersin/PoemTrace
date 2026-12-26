@@ -208,7 +208,6 @@ describe('versiyon alma', () => {
 
   test('ikinci kök açılamaz', async () => {
     const { p } = await seed()
-    await repo.saveDraft(p.id, null, 'başka')
     await expectRejected(p.id, () => take(p.id, null, 'kök', 'başka'), 'zaten bir ilk versiyonu')
   })
 
@@ -279,6 +278,17 @@ describe('taslak ve konum', () => {
     expect((await state(p.id)).text).toBe('b')
     await repo.saveDraft(p.id, null, '')
     expect((await state(p.id)).drafts).toEqual([])
+  })
+
+  test('ilk versiyondan sonra üst versiyonsuz taslak reddedilir', async () => {
+    const p = await repo.createPoem('Yağmur')
+    await repo.saveDraft(p.id, null, 'bir')
+    await take(p.id, null, 'Ana hal', 'bir')
+    const before = await state(p.id)
+    await expect(repo.saveDraft(p.id, null, 'geç kalan')).rejects.toThrow('zaten bir ilk versiyonu')
+    expect(await state(p.id)).toEqual(before)
+    expect(before.drafts).toEqual([])
+    expect((await repo.listPoems())[0]!.hasDraft).toBe(false)
   })
 
   test('olmayan şiire ya da başka şiirin versiyonuna taslak yazılamaz', async () => {

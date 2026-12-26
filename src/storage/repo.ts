@@ -49,6 +49,17 @@ function versionName(name: string): string {
 }
 
 /**
+ * Only the first version has no parent, so once a poem has any version nothing may start without one:
+ * not a second root, nor a draft that no screen would show.
+ */
+async function assertNoVersions(
+  versions: { index(name: 'poemId'): { count(poemId: string): Promise<number> } },
+  poemId: string,
+): Promise<void> {
+  if (await versions.index('poemId').count(poemId)) throw new Error('Bu şiirin zaten bir ilk versiyonu var')
+}
+
+/**
  * Runs `work` in one transaction and resolves only once it has committed. If anything throws,
  * nothing is written. Inside `work`, await only requests of this transaction: awaiting anything
  * else lets the transaction commit early.
@@ -168,7 +179,9 @@ export async function openRepo(dbName = 'poemtrace'): Promise<Repo> {
       transact(db, ['poems', 'versions', 'drafts'], 'readwrite', async (tx) => {
         if (!(await tx.objectStore('poems').get(poemId))) throw new Error('Şiir bulunamadı')
         let baseText = ''
-        if (baseVersionId !== null) {
+        if (baseVersionId === null) {
+          await assertNoVersions(tx.objectStore('versions'), poemId)
+        } else {
           const base = await tx.objectStore('versions').get(baseVersionId)
           if (base?.poemId !== poemId) throw new Error('Versiyon bulunamadı')
           baseText = base.text
@@ -186,10 +199,7 @@ export async function openRepo(dbName = 'poemtrace'): Promise<Repo> {
         if (!(await tx.objectStore('poems').get(poemId))) throw new Error('Şiir bulunamadı')
         let parentText = ''
         if (parentId === null) {
-          // The only version without a parent is the first one, so any version means a root exists.
-          if (await versions.index('poemId').count(poemId)) {
-            throw new Error('Bu şiirin zaten bir ilk versiyonu var')
-          }
+          await assertNoVersions(versions, poemId)
         } else {
           const parent = await versions.get(parentId)
           if (parent?.poemId !== poemId) throw new Error('Versiyon bulunamadı')
