@@ -1,12 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { buildRows } from '../domain/tree'
+import { branchRows, buildRows } from '../domain/tree'
+import type { Version } from '../domain/types'
 import type { PoemState, Repo } from '../storage/repo'
 import type { Autosave } from './autosave'
 import { LoadFailed } from './LoadFailed'
 import { goUp, href } from './router'
-import { screenChanged } from './secondTap'
 import { treeLines } from './treeLines'
 import { UpLink } from './UpLink'
+import { useBranchDrag } from './useBranchDrag'
 import { hasDraft, shownTitle, usePoem } from './usePoem'
 
 interface Props {
@@ -29,13 +30,27 @@ export function TreeView({ repo, autosave, poemId }: Props) {
 
 function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosave; reload: () => Promise<void> }) {
   const { poem, versions, currentVersionId } = state
-  const rows = buildRows(versions)
-  const lines = treeLines(rows)
   const currentLabel = useRef<HTMLSpanElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const [editing, setEditing] = useState(false)
   const [moveFailed, setMoveFailed] = useState(false)
-  const [moved, setMoved] = useState<{ id: string; by: -1 | 1 }>()
+  const [moved, setMoved] = useState<string>()
+  const { order, start, press, cancel } = useBranchDrag(list, async (id, place) => {
+    try {
+      await autosave.moveBranch(id, place)
+      setMoveFailed(false) // Not before: the rows would jump under the finger.
+    } catch (error) {
+      setMoveFailed(true)
+      throw error
+    }
+    await reload()
+  })
+
+  const rows = buildRows(order ? inOrder(versions, order.ids) : versions)
+  const lines = treeLines(rows)
+  /** The branch in hand, or just let go: its version and all that grew from it. */
+  const [first, end] = order ? branchRows(rows, order.id) : [0, 0]
+  const inHand = (i: number) => i >= first && i < end
 
   /** By parent, in order. Only where there are several is there an order to change. */
   const siblings = new Map<string | null, string[]>()
@@ -45,27 +60,6 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
     else siblings.set(version.parentId, [version.id])
   }
   const forked = [...siblings.values()].some((ids) => ids.length > 1)
-
-  async function move(id: string, by: -1 | 1) {
-    setMoveFailed(false)
-    try {
-      await autosave.moveBranch(id, by)
-    } catch {
-      setMoveFailed(true)
-      return
-    }
-    await reload()
-    screenChanged() // Another branch's button may be under the finger now.
-    setMoved({ id, by })
-  }
-
-  // The row went elsewhere: it stays in view, and the button pressed keeps the focus.
-  useLayoutEffect(() => {
-    if (!moved) return
-    const row = list.current!.querySelector('.moved')
-    row?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    row?.querySelectorAll<HTMLButtonElement>('.tree-moves button')[moved.by < 0 ? 0 : 1]?.focus({ preventScroll: true })
-  }, [moved])
 
   useLayoutEffect(() => currentLabel.current?.scrollIntoView({ block: 'center', inline: 'nearest' }), [])
 
@@ -78,9 +72,11 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
       {/* Next to the tree and not in the top bar: it is the tree that it changes. */}
       {forked && (
         <div class="tree-tools">
+          {editing && <p>Dalı sağındaki işaretten tutup sürükle.</p>}
           <button
             class={editing ? 'button primary' : 'button'}
             onClick={() => {
+              cancel()
               setEditing(!editing)
               setMoved(undefined)
               setMoveFailed(false)
@@ -95,7 +91,7 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
           Sıra değiştirilemedi. Yeniden dene.
         </p>
       )}
-      <ul ref={list} class={editing ? 'tree editing' : 'tree'}>
+      <ul ref={list} class={`tree ${editing ? 'editing' : ''} ${order?.held ? 'holding' : ''}`}>
         {rows.map(({ version, depth, kind }, i) => {
           const { passing, growsOn } = lines[i]!
           const current = version.id === currentVersionId
@@ -121,7 +117,7 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
           return (
             <li
               key={version.id}
-              class={moved?.id === version.id ? 'moved' : undefined}
+              class={`${moved === version.id ? 'moved' : ''} ${inHand(i) ? (order!.held ? 'dragged' : 'dropped') : ''}`}
               aria-level={depth + 1}
               style={{ '--depth': depth }}
             >
@@ -138,20 +134,23 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
                 </a>
               )}
               {editing && among.length > 1 && (
-                <span class="tree-moves">
-                  <MoveButton
-                    label={`Yukarı taşı: ${version.name}`}
-                    possible={among[0] !== version.id}
-                    path="M12 19V5M6 11l6-6 6 6"
-                    onMove={() => void move(version.id, -1)}
-                  />
-                  <MoveButton
-                    label={`Aşağı taşı: ${version.name}`}
-                    possible={among.at(-1) !== version.id}
-                    path="M12 5v14M6 13l6 6 6-6"
-                    onMove={() => void move(version.id, 1)}
-                  />
-                </span>
+                <button
+                  class="tree-handle"
+                  aria-label={`Taşı: ${version.name}`}
+                  aria-keyshortcuts="ArrowUp ArrowDown"
+                  onPointerDown={(event) => {
+                    setMoved(version.id)
+                    start(event, version.id, among, rows)
+                  }}
+                  onKeyDown={(event) => {
+                    if (press(event, version.id, among)) setMoved(version.id)
+                  }}
+                  onContextMenu={(event) => event.preventDefault()}
+                >
+                  <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M5 8h14M5 12h14M5 16h14" />
+                  </svg>
+                </button>
               )}
             </li>
           )
@@ -161,19 +160,8 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
   )
 }
 
-interface MoveButtonProps {
-  label: string
-  possible: boolean
-  path: string
-  onMove: () => void
-}
-
-function MoveButton({ label, possible, path, onMove }: MoveButtonProps) {
-  return (
-    <button class="button" aria-label={label} aria-disabled={!possible} onClick={() => possible && onMove()}>
-      <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <path d={path} />
-      </svg>
-    </button>
+/** As if these, all under one parent, were stored in this order. */
+const inOrder = (versions: Version[], ids: string[]): Version[] =>
+  versions.map((version) =>
+    ids.includes(version.id) ? { ...version, rank: { position: ids.indexOf(version.id), updatedAt: 0 } } : version,
   )
-}

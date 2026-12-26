@@ -47,6 +47,15 @@ export function buildRows(versions: Version[]): TreeRow[] {
   return rows
 }
 
+/** The rows of a version and of all that grew from it, which follow it: [first, end). */
+export function branchRows(rows: TreeRow[], id: string): [number, number] {
+  const first = rows.findIndex(({ version }) => version.id === id)
+  const branch = new Set([id])
+  let end = first + 1
+  for (; end < rows.length && branch.has(rows[end]!.version.parentId ?? ''); end++) branch.add(rows[end]!.version.id)
+  return [first, end]
+}
+
 export interface Place {
   version: Version
   column: number

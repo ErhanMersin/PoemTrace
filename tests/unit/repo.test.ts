@@ -266,8 +266,7 @@ describe('dal sırası', () => {
     expect(await names(p.id)).toEqual(['ana', 'a', 'a1', 'b', 'c'])
     await repo.moveBranch(a.id, 1)
     expect(await names(p.id)).toEqual(['ana', 'b', 'a', 'a1', 'c'])
-    await repo.moveBranch(c.id, -1)
-    await repo.moveBranch(c.id, -1)
+    await repo.moveBranch(c.id, 0)
     expect(await names(p.id)).toEqual(['ana', 'c', 'b', 'a', 'a1'])
 
     const plain = (versions: Version[]) => versions.map(({ rank, ...rest }) => rest)
@@ -280,7 +279,8 @@ describe('dal sırası', () => {
     const { p, ana, a, c, a1 } = await branches()
     const before = await state(p.id)
     await repo.moveBranch(a.id, -1)
-    await repo.moveBranch(c.id, 1)
+    await repo.moveBranch(a.id, 0)
+    await repo.moveBranch(c.id, 3)
     await repo.moveBranch(a1.id, 1)
     await repo.moveBranch(ana.id, -1)
     expect(await state(p.id)).toEqual(before)
@@ -289,7 +289,7 @@ describe('dal sırası', () => {
 
   test('sıralamadan sonra alınan versiyon sona gelir, adı değişen yerinde kalır', async () => {
     const { p, ana, c } = await branches()
-    await repo.moveBranch(c.id, -1)
+    await repo.moveBranch(c.id, 1)
     await take(p.id, ana, 'yeni', 'yeni')
     tick()
     await repo.renameVersion(c.id, 'C')

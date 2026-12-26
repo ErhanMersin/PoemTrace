@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { buildLanes, buildRows } from '../../src/domain/tree'
+import { branchRows, buildLanes, buildRows } from '../../src/domain/tree'
 import type { Version } from '../../src/domain/types'
 
 const v = (id: string, parentId: string | null, createdAt: number): Version => ({
@@ -106,4 +106,13 @@ describe('buildLanes', () => {
     expect(buildLanes(chain).at(-1)).toMatchObject({ column: 4999, lane: 0 })
     expect(buildLanes([])).toEqual([])
   })
+})
+
+test('bir dalın satırları: kendisi ve ondan çıkan her şey', () => {
+  const rows = buildRows([v('ana', null, 1), v('a', 'ana', 2), v('a1', 'a', 3), v('a2', 'a1', 4), v('a3', 'a1', 5), v('b', 'ana', 6)])
+  expect(rows.map(({ version }) => version.id)).toEqual(['ana', 'a', 'a1', 'a2', 'a3', 'b'])
+  expect(branchRows(rows, 'a')).toEqual([1, 5])
+  expect(branchRows(rows, 'a2')).toEqual([3, 4])
+  expect(branchRows(rows, 'b')).toEqual([5, 6])
+  expect(branchRows(rows, 'ana')).toEqual([0, 6])
 })

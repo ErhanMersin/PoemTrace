@@ -34,8 +34,8 @@ export interface Repo {
    */
   takeVersions(poemId: string, inputs: { parentId: string; name: string; text: string }[]): Promise<Version[]>
   renameVersion(id: string, name: string): Promise<void>
-  /** Changes places with the version before (-1) or after (1) it under the same parent, if there is one. */
-  moveBranch(id: string, by: -1 | 1): Promise<void>
+  /** Gives it the place, counted from 0, among the versions under the same parent. */
+  moveBranch(id: string, place: number): Promise<void>
   setCurrent(poemId: string, versionId: string): Promise<void>
   /** Poems without versions are left out. */
   exportData(): Promise<BackupData>
@@ -301,7 +301,7 @@ export async function openRepo(dbName = 'poemtrace'): Promise<Repo> {
         await store.put({ ...version, name: trimmed, nameUpdatedAt: Date.now() })
       }),
 
-    moveBranch: (id, by) =>
+    moveBranch: (id, place) =>
       transact(db, ['versions'], 'readwrite', async (tx) => {
         const store = tx.objectStore('versions')
         const version = await store.get(id)
@@ -310,10 +310,8 @@ export async function openRepo(dbName = 'poemtrace'): Promise<Repo> {
           .filter((v) => v.parentId === version.parentId)
           .sort(compareSiblings)
         const from = siblings.findIndex((v) => v.id === id)
-        const other = siblings[from + by]
-        if (!other) return
-        siblings[from + by] = siblings[from]!
-        siblings[from] = other
+        if (place === from || !siblings[place]) return
+        siblings.splice(place, 0, ...siblings.splice(from, 1))
         // All of them, so that a merge takes one device's whole order and not a mixture.
         const updatedAt = Date.now()
         for (const [position, sibling] of siblings.entries()) await store.put({ ...sibling, rank: { position, updatedAt } })
