@@ -648,6 +648,18 @@ ul {
   padding: var(--space-2) var(--space-4) var(--space-3);
 }
 
+/* The line is over the tree and what belongs to it. */
+.tree-screen h1 {
+  border-bottom: 1px solid var(--line);
+}
+
+.tree-tools {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: var(--space-3) var(--space-4) 0;
+}
+
 /* The only part that scrolls, sideways too once the branches are deep. */
 .tree {
   --indent: 1.5rem;
@@ -660,7 +672,6 @@ ul {
   min-height: 0;
   padding: var(--space-3) 0 var(--space-5);
   overflow: auto;
-  border-top: 1px solid var(--line);
   list-style: none;
   overscroll-behavior: contain;
 }
@@ -807,7 +818,7 @@ ul {
 
 .tree-screen > .failure {
   flex: none;
-  padding: 0 var(--space-4) var(--space-3);
+  padding: var(--space-3) var(--space-4) 0;
 }
 
 /* Version preview */

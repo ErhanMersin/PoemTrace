@@ -73,7 +73,11 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
     <main class="screen tree-screen">
       <header class="top-bar">
         <UpLink to={{ screen: 'poem', poemId: poem.id }}>Şiir</UpLink>
-        {forked && (
+      </header>
+      <h1>{shownTitle(autosave.unsavedTitle(poem.id) ?? poem.title)}</h1>
+      {/* Next to the tree and not in the top bar: it is the tree that it changes. */}
+      {forked && (
+        <div class="tree-tools">
           <button
             class={editing ? 'button primary' : 'button'}
             onClick={() => {
@@ -84,9 +88,8 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
           >
             {editing ? 'Bitti' : 'Düzenle'}
           </button>
-        )}
-      </header>
-      <h1>{shownTitle(autosave.unsavedTitle(poem.id) ?? poem.title)}</h1>
+        </div>
+      )}
       {moveFailed && (
         <p class="failure" role="alert">
           Sıra değiştirilemedi. Yeniden dene.

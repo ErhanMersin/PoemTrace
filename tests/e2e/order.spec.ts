@@ -120,3 +120,17 @@ test('derin ve uzun adlı ağaçta oklar ekranda kalır, dokunma hedefleri yeter
   expect(buttons.every(({ inside, enough }) => inside && enough)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
+
+test('Düzenle çizginin altında sağda durur, ağaç kayınca da görünür', async ({ page }) => {
+  const many = Array.from({ length: 30 }, (_, i) => ({ id: `d${i}`, parentId: 'ana', name: `Dal ${i}`, text: 'x' }))
+  await openEditing(page, [VERSIONS[0]!, { id: 'a1', parentId: 'ana', name: 'Kısa', text: 'a' }, ...many])
+  const button = page.getByRole('button', { name: 'Bitti' })
+  const line = (await page.getByRole('heading', { name: 'Yağmur' }).boundingBox())!
+  const box = (await button.boundingBox())!
+  expect(box.y).toBeGreaterThanOrEqual(line.y + line.height)
+  expect(box.x).toBeGreaterThan(180)
+  expect((await names(page).first().boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height)
+  await names(page).last().scrollIntoViewIfNeeded()
+  await expect(names(page).last()).toBeInViewport()
+  expect(await button.boundingBox()).toEqual(box)
+})
