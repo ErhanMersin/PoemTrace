@@ -9,7 +9,7 @@
 
 ## Telefona kurulum
 
-Uygulamanın adresi yayınlandığında verilecek.
+Uygulamanın adresi: https://erhanmersin.github.io/PoemTrace/
 
 1. Adresi telefonda **Chrome** ile aç (internet yalnızca bu ilk açılışta gerekir).
 2. Sağ üstteki menüye (üç nokta) dokun.
