@@ -1,13 +1,13 @@
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks'
 import { buildLanes, type Place } from '../domain/tree'
 import type { Version } from '../domain/types'
+import { LANE, STEP, useZoom } from './stripZoom'
 
-/** From one version to the next, and from one branch to the one below. Also the size of a target. */
-const STEP = 48
-const LANE = 44
 /** How far down its lane a dot stands: there is an arrow over the current one. */
 const DOT = 27
 const BEND = 10
+/** A tap this near to a dot means it, also where the tree is small. */
+const NEAR_PX = 32
 
 interface Props {
   versions: Version[]
@@ -25,14 +25,16 @@ export function VersionStrip({ versions, currentId, isDraft, onGo }: Props) {
   const columns = Math.max(...places.map(({ column }) => column)) + 1
   const lanes = Math.max(...places.map(({ lane }) => lane)) + 1
   const current = places.find(({ version }) => version.id === currentId)
+  // The on-screen keyboard leaves room for one lane only: it has to be the current one.
+  const zoom = useZoom(strip, () => centre('instant'))
 
   function centre(behavior: ScrollBehavior) {
     const element = strip.current!
     if (!current) return
     element.scrollTo({
       // The room at both ends is half the strip, so this is the middle.
-      left: current.column * STEP,
-      top: (current.lane + 0.5) * LANE - element.clientHeight / 2,
+      left: current.column * STEP * zoom.value(),
+      top: (current.lane + 0.5) * LANE * zoom.value() - element.clientHeight / 2,
       behavior,
     })
   }
@@ -43,23 +45,20 @@ export function VersionStrip({ versions, currentId, isDraft, onGo }: Props) {
     centre(still ? 'instant' : 'smooth')
   }, [currentId])
 
-  // The on-screen keyboard leaves room for one lane only: it has to be this one.
-  useLayoutEffect(() => {
-    let height = strip.current!.clientHeight
-    const observer = new ResizeObserver(() => {
-      if (strip.current!.clientHeight === height) return
-      height = strip.current!.clientHeight
-      centre('instant')
-    })
-    observer.observe(strip.current!)
-    return () => observer.disconnect()
-  }, [current])
+  function goToNearest(event: MouseEvent) {
+    if ((event.target as Element).closest('.strip-node')) return // It has its own click.
+    const tapped = zoom.spotAt(event.clientX, event.clientY)
+    const distance = ({ column, lane }: Place) =>
+      Math.hypot((column - tapped.column) * STEP, (lane - tapped.lane) * LANE + DOT) * zoom.value()
+    const nearest = places.reduce((a, b) => (distance(b) < distance(a) ? b : a))
+    if (distance(nearest) <= NEAR_PX) onGo(nearest.version.id)
+  }
 
   return (
-    <nav ref={strip} class="strip" aria-label="Versiyonlar" style={{ '--lanes': lanes, '--lane': `${LANE}px` }}>
+    <nav ref={strip} class="strip" aria-label="Versiyonlar" style={{ '--lanes': lanes }} onClick={goToNearest}>
       <div class="strip-room">
-        <div class="strip-tree" style={{ width: `${(columns - 1) * STEP}px`, height: `${lanes * LANE}px` }}>
-          <svg aria-hidden="true">
+        <div class="strip-tree" style={{ '--columns': columns - 1 }}>
+          <svg aria-hidden="true" viewBox={`0 0 ${Math.max(1, columns - 1) * STEP} ${lanes * LANE}`}>
             <path d={lines} />
           </svg>
           {places.map(({ version, column, lane }) => {
@@ -72,9 +71,11 @@ export function VersionStrip({ versions, currentId, isDraft, onGo }: Props) {
                 data-state={draft ? 'draft' : 'saved'}
                 aria-current={version.id === currentId ? 'true' : undefined}
                 aria-label={draft ? `${version.name}, taslak var` : version.name}
-                style={{ left: `${(column - 0.5) * STEP}px`, top: `${lane * LANE}px`, width: `${STEP}px`, height: `${LANE}px` }}
+                style={{ '--col': column, '--row': lane }}
                 onClick={() => onGo(version.id)}
-              />
+              >
+                <span class="strip-name">{version.name}</span>
+              </button>
             )
           })}
         </div>

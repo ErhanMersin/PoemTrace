@@ -13,6 +13,13 @@ export interface Version {
   nameUpdatedAt: number
   text: string
   createdAt: number
+  /** Its place among the versions with the same parent, once the user has put them in order. */
+  rank?: Rank
+}
+
+export interface Rank {
+  position: number
+  updatedAt: number
 }
 
 export interface Draft {

@@ -418,14 +418,28 @@ ul {
   padding: var(--space-2) var(--space-4);
 }
 
-/* The versions from left to right. Three branches are in view, the others are scrolled to. */
+/*
+ * The versions from left to right. Three branches are in view, the others are scrolled to. The sizes
+ * are those of stripZoom.ts; two fingers change --zoom, the browser is left the moving with one.
+ */
 .strip {
+  --step: calc(48px * var(--zoom, 1));
+  --lane: calc(44px * var(--zoom, 1));
+  /* Dots neither vanish in the small tree nor grow over their names in the large one. */
+  --mark: clamp(0.5, var(--zoom, 1), 1.25);
+  --names: 0px;
+
   flex: none;
-  height: calc(min(var(--lanes), 3) * var(--lane));
+  height: clamp(44px, var(--lanes) * var(--lane) + var(--names), 132px);
   margin-bottom: var(--space-2);
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
+  touch-action: pan-x pan-y;
+}
+
+.strip[data-names] {
+  --names: 20px;
 }
 
 .strip::-webkit-scrollbar {
@@ -435,7 +449,7 @@ ul {
 /* With the on-screen keyboard open the poem needs the room. */
 @media (max-height: 34rem) {
   .strip {
-    height: var(--lane);
+    height: clamp(44px, var(--lane) + var(--names), 88px);
   }
 }
 
@@ -443,16 +457,17 @@ ul {
 .strip-room {
   width: max-content;
   min-width: 100%;
-  padding: 0 calc(min(100vw, var(--column)) / 2);
+  padding: 0 calc(min(100vw, var(--column)) / 2) var(--names);
 }
 
 .strip-tree {
   position: relative;
+  width: calc(var(--columns) * var(--step));
+  height: calc(var(--lanes) * var(--lane));
 }
 
 .strip-tree svg {
   position: absolute;
-  width: 100%;
   height: 100%;
   overflow: visible;
   fill: none;
@@ -461,14 +476,26 @@ ul {
   pointer-events: none;
 }
 
+.strip-tree path {
+  vector-effect: non-scaling-stroke;
+}
+
 .strip-node {
+  --dot-middle: calc(27px * var(--zoom, 1));
+
   position: absolute;
+  top: calc(var(--row) * var(--lane));
+  left: calc((var(--col) - 0.5) * var(--step));
+  width: var(--step);
+  height: var(--lane);
   padding: 0;
   border: 0;
   border-radius: var(--radius);
   background: none;
+  color: var(--ink-soft);
+  font: inherit;
   cursor: pointer;
-  touch-action: manipulation;
+  touch-action: inherit;
 }
 
 .strip-node:focus-visible {
@@ -479,10 +506,10 @@ ul {
 .strip-node::before {
   content: '';
   position: absolute;
-  top: 1.6875rem;
+  top: var(--dot-middle);
   left: 50%;
-  width: 0.75rem;
-  height: 0.75rem;
+  width: calc(12px * var(--mark));
+  height: calc(12px * var(--mark));
   border: 2px solid var(--branch);
   border-radius: 50%;
   background: var(--branch);
@@ -502,19 +529,46 @@ ul {
 /* A ring around the current one, and an arrow over it. */
 .strip-node[aria-current]::before {
   box-shadow:
-    0 0 0 3px var(--page),
-    0 0 0 5px var(--accent);
+    0 0 0 calc(3px * var(--mark)) var(--page),
+    0 0 0 calc(3px * var(--mark) + 2px) var(--accent);
 }
 
 .strip-node[aria-current]::after {
   content: '';
   position: absolute;
-  top: 0.25rem;
+  top: calc(var(--dot-middle) - 23px * var(--mark));
   left: 50%;
-  border: 0.3125rem solid transparent;
-  border-top: 0.4375rem solid var(--accent);
+  border: calc(5px * var(--mark)) solid transparent;
+  border-top: calc(7px * var(--mark)) solid var(--accent);
   border-bottom: 0;
   transform: translateX(-50%);
+}
+
+.strip-name {
+  display: none;
+}
+
+/* On the page's colour, so that a line going down from the dot passes behind the name. */
+.strip[data-names] .strip-name {
+  display: -webkit-box;
+  position: absolute;
+  top: calc(var(--dot-middle) + 13px * var(--mark));
+  left: 50%;
+  width: max-content;
+  max-width: calc(var(--step) - 6px);
+  padding: 0 2px;
+  overflow: hidden;
+  background: var(--page);
+  font-size: 0.875rem;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  transform: translateX(-50%);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.strip-node[aria-current] .strip-name {
+  color: var(--accent);
 }
 
 .editor > .node {
@@ -705,6 +759,55 @@ ul {
   margin-left: calc(-1 * var(--indent));
   border-bottom: 2px solid var(--branch);
   border-bottom-left-radius: 0.625rem;
+}
+
+/* Putting the branches in order. The buttons stay in view where the tree is wider than the screen. */
+.tree.editing li {
+  display: flex;
+  width: max(
+    100%,
+    calc(var(--dot-left) + var(--dot) + var(--space-3) + var(--name-width) + var(--space-4) + 2 * var(--target))
+  );
+}
+
+.tree.editing .node {
+  flex: 1;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--dot-left);
+  color: inherit;
+  font-size: var(--size-ui);
+}
+
+.tree li.moved {
+  background: var(--surface);
+}
+
+.tree-moves {
+  display: flex;
+  flex: none;
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: var(--page);
+}
+
+.moved .tree-moves {
+  background: var(--surface);
+}
+
+.tree-moves .button {
+  padding: 0;
+  border-color: transparent;
+}
+
+.tree-moves .button[aria-disabled='true'] {
+  opacity: 0.35;
+}
+
+.tree-screen > .failure {
+  flex: none;
+  padding: 0 var(--space-4) var(--space-3);
 }
 
 /* Version preview */

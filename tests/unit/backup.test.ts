@@ -151,6 +151,38 @@ describe('yedek dosyasını okuma', () => {
   })
 })
 
+describe('dal sırası', () => {
+  const rank = (position: number, updatedAt: number) => ({ rank: { position, updatedAt } })
+
+  test('yedekte durur, bozuksa dosya reddedilir', () => {
+    const file = backup([poem('p')], [version('v1', 'p', null), version('v2', 'p', 'v1', rank(0, 5))])
+    expect(parseBackup(JSON.stringify(file))).toEqual(file)
+    for (const bad of [null, 1, {}, { position: 'x', updatedAt: 1 }, { position: 1 }]) {
+      expect(() => parseBackup(damaged((f) => (f.versions[1].rank = bad)))).toThrow(BROKEN)
+    }
+  })
+
+  test('en son düzenlenen kalır, ad ayrı değerlendirilir', () => {
+    const merge = (mine: Partial<Version>, theirs: Partial<Version>) =>
+      mergeBackup(
+        backup([poem('p')], [version('v1', 'p', null, mine)]),
+        backup([poem('p')], [version('v1', 'p', null, theirs)]),
+      ).versions[0]
+    expect(merge({}, rank(3, 5))).toMatchObject(rank(3, 5))
+    expect(merge(rank(1, 5), {})).toMatchObject(rank(1, 5))
+    expect(merge(rank(1, 5), rank(3, 6))).toMatchObject(rank(3, 6))
+    expect(merge(rank(1, 7), rank(3, 6))).toMatchObject(rank(1, 7))
+    expect(merge({ ...rank(1, 5), name: 'yeni', nameUpdatedAt: 30 }, rank(3, 6))).toMatchObject({ ...rank(3, 6), name: 'yeni' })
+    expect(merge(rank(1, 7), { ...rank(3, 6), name: 'yeni', nameUpdatedAt: 30 })).toMatchObject({ ...rank(1, 7), name: 'yeni' })
+  })
+
+  test('sırası da adı da değişmeyen kayıt aynı nesnedir', () => {
+    const mine = version('v1', 'p', null, rank(1, 5))
+    const merged = mergeBackup(backup([poem('p')], [mine]), backup([poem('p')], [version('v1', 'p', null, rank(1, 5))]))
+    expect(merged.versions[0]).toBe(mine)
+  })
+})
+
 describe('birleştirme', () => {
   test('tek tarafta olan satırlar kalır ve eklenenler sayılır', () => {
     const local = backup([poem('p'), poem('boş')], [version('v1', 'p', null), version('yerel', 'p', 'v1')])

@@ -11,17 +11,24 @@ export interface TreeRow {
 const oldestFirst = (a: Version, b: Version): number =>
   a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
+/** For versions with the same parent: as the user put them, then the ones made since, oldest first. */
+export function compareSiblings(a: Version, b: Version): number {
+  if (a.rank && b.rank) return a.rank.position - b.rank.position || oldestFirst(a, b)
+  if (a.rank || b.rank) return a.rank ? -1 : 1
+  return oldestFirst(a, b)
+}
+
 /** Versions of one poem as depth-first rows. Only a fork indents, so long chains stay put. */
 export function buildRows(versions: Version[]): TreeRow[] {
   const childrenOf = new Map<string | null, Version[]>()
-  for (const version of [...versions].sort(oldestFirst)) {
+  for (const version of [...versions].sort(compareSiblings)) {
     const siblings = childrenOf.get(version.parentId)
     if (siblings) siblings.push(version)
     else childrenOf.set(version.parentId, [version])
   }
 
   // An explicit stack instead of recursion: a chain can be thousands of versions long.
-  // Rows are pushed in reverse so that the oldest sibling is popped first.
+  // Rows are pushed in reverse so that the first sibling is popped first.
   const stack: TreeRow[] = (childrenOf.get(null) ?? [])
     .map((version): TreeRow => ({ version, depth: 0, kind: 'root' }))
     .reverse()
@@ -47,7 +54,7 @@ export interface Place {
 }
 
 /**
- * The tree from left to right: every version one column after its parent. The oldest child stays in
+ * The tree from left to right: every version one column after its parent. The first child stays in
  * its parent's lane, each other one starts a lane below everything that grew from those before it.
  */
 export function buildLanes(versions: Version[]): Place[] {

@@ -1,4 +1,4 @@
-import type { Poem, Version } from '../domain/types'
+import type { Poem, Rank, Version } from '../domain/types'
 
 export interface BackupData {
   app: 'poemtrace'
@@ -57,6 +57,13 @@ const readPoem = (row: Fields): Poem => ({
   createdAt: time(row.createdAt),
 })
 
+/** Missing in older files and where the user never put the branches in order. */
+function rank(value: unknown): Rank | undefined {
+  if (value === undefined) return undefined
+  if (!isObject(value)) throw broken()
+  return { position: time(value.position), updatedAt: time(value.updatedAt) }
+}
+
 const readVersion = (row: Fields): Version => ({
   id: id(row.id),
   poemId: id(row.poemId),
@@ -65,6 +72,7 @@ const readVersion = (row: Fields): Version => ({
   nameUpdatedAt: time(row.nameUpdatedAt),
   text: text(row.text),
   createdAt: time(row.createdAt),
+  ...(row.rank !== undefined && { rank: rank(row.rank) }),
 })
 
 /**
@@ -120,8 +128,8 @@ export function parseBackup(json: string): BackupData {
 }
 
 /**
- * Adds to the local rows what only `incoming` has. Of a row on both sides, only the title or name can
- * change, to the more recently set one; local rows that do not change are returned as the same objects.
+ * Adds to the local rows what only `incoming` has. Of a row on both sides, only the title, name or
+ * place among siblings can change, to the more recently set one; local rows that do not change are returned as the same objects.
  * Throws BackupError if `incoming` contradicts the local rows so that the result would not be a forest.
  */
 export function mergeBackup(
@@ -140,10 +148,14 @@ export function mergeBackup(
   const versions = new Map(local.versions.map((version) => [version.id, version]))
   for (const version of incoming.versions) {
     const mine = versions.get(version.id)
-    if (!mine) versions.set(version.id, version)
-    else if (version.nameUpdatedAt > mine.nameUpdatedAt) {
-      versions.set(version.id, { ...mine, name: version.name, nameUpdatedAt: version.nameUpdatedAt })
+    if (!mine) {
+      versions.set(version.id, version)
+      continue
     }
+    const { name, nameUpdatedAt, rank } = version
+    const renamed = nameUpdatedAt > mine.nameUpdatedAt
+    const moved = rank !== undefined && rank.updatedAt > (mine.rank?.updatedAt ?? -Infinity)
+    if (renamed || moved) versions.set(version.id, { ...mine, ...(renamed && { name, nameUpdatedAt }), ...(moved && { rank }) })
   }
 
   const merged = { poems: [...poems.values()], versions: [...versions.values()] }

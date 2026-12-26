@@ -88,6 +88,19 @@ describe('buildLanes', () => {
     ])
   })
 
+  test('kullanıcının sırası alınma sırasından önce gelir, sonradan alınan sona', () => {
+    const at = (version: Version, position: number) => ({ ...version, rank: { position, updatedAt: 9 } })
+    const tree = [v('ana', null, 1), at(v('a', 'ana', 2), 1), v('a1', 'a', 3), at(v('b', 'ana', 4), 0), v('yeni', 'ana', 5)]
+    expect(lanes(tree)).toEqual([
+      ['ana', 0, 0],
+      ['b', 1, 0],
+      ['a', 1, 1],
+      ['a1', 2, 1],
+      ['yeni', 1, 2],
+    ])
+    expect(shape(tree).map(([id]) => id)).toEqual(['ana', 'b', 'a', 'a1', 'yeni'])
+  })
+
   test('uzun zincir tek satırdır, versiyonsuz şiirde yer yoktur', () => {
     const chain = Array.from({ length: 5000 }, (_, i) => v(`${i}`, i ? `${i - 1}` : null, i))
     expect(buildLanes(chain).at(-1)).toMatchObject({ column: 4999, lane: 0 })

@@ -215,3 +215,111 @@ test('yüzlerce versiyonda yazmak ve geçmek akıcıdır', async ({ page }) => {
   await openList(page)
   await expect(page.getByTestId('poem-item')).toHaveCount(1)
 })
+
+/** Two real fingers side by side around a spot, moving from one distance to another. */
+async function pinch(page: Page, x: number, y: number, from: number, to: number): Promise<void> {
+  const session = await page.context().newCDPSession(page)
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', distance?: number) =>
+    session.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: distance === undefined ? [] : [{ x: x - distance / 2, y, id: 0 }, { x: x + distance / 2, y, id: 1 }],
+    })
+  await touch('touchStart', from)
+  for (let i = 1; i <= 8; i++) await touch('touchMove', from + ((to - from) * i) / 8)
+  await touch('touchEnd')
+  await session.detach()
+}
+
+const centreOf = async (page: Page, name: string) => {
+  const box = (await node(page, name).boundingBox())!
+  return { x: box.x + box.width / 2, y: box.y + 27 * (box.height / 44), width: box.width }
+}
+
+test('iki parmakla büyür, adlar çıkar, parmakların arasındaki yer sabit kalır', async ({ page }) => {
+  await open(page)
+  await expect(strip(page).getByText('Uzun, son')).toBeHidden()
+  const before = await centreOf(page, 'Kısa, karlı')
+  await pinch(page, before.x, before.y, 60, 120)
+  const after = await centreOf(page, 'Kısa, karlı')
+  expect(after.width).toBeCloseTo(96, 0)
+  expect(Math.abs(after.x - before.x)).toBeLessThan(2)
+  expect(Math.abs(after.y - before.y)).toBeLessThan(2)
+  await expect(strip(page).getByText('Kısa, karlı')).toBeVisible()
+  // The page itself stays as large as it was, and nothing was gone to.
+  expect(await page.evaluate(() => visualViewport!.scale)).toBe(1)
+  await expect(currentName(page)).toHaveText('Kısa, yağmurlu')
+
+  await pause(page)
+  await node(page, 'Kısa, karlı').click()
+  await expect(currentName(page)).toHaveText('Kısa, karlı')
+  await expect.poll(() => offCentre(page)).toBeLessThan(1)
+  expect((await centreOf(page, 'Kısa, karlı')).width).toBeCloseTo(96, 0)
+  await page.reload()
+  await expect(strip(page).getByText('Kısa, karlı')).toBeVisible()
+  expect(await offCentre(page)).toBeLessThan(1)
+})
+
+test('küçülünce çok dal sığar, yakına dokunmak yeter, sınırı aşmaz', async ({ page }) => {
+  const branches = Array.from({ length: 6 }, (_, i) => version(`d${i}`, 'ana', `Dal ${i}`))
+  await open(page, [version('ana', null, 'Ana hal'), ...branches], 'ana')
+  await expect(node(page, 'Dal 5')).not.toBeInViewport()
+  const { x, y } = (await strip(page).boundingBox())!
+  await pinch(page, x + 180, y + 40, 200, 20)
+  expect((await centreOf(page, 'Dal 0')).width).toBeCloseTo(48 * 0.4, 0)
+  const box = (await strip(page).boundingBox())!
+  expect(box.height).toBeLessThan(132)
+  await expect(node(page, 'Dal 5')).toBeInViewport({ ratio: 1 })
+  await pause(page)
+  const last = await centreOf(page, 'Dal 5')
+  await page.touchscreen.tap(last.x + 24, last.y)
+  await expect(currentName(page)).toHaveText('Dal 5')
+  await pause(page)
+  await page.touchscreen.tap(box.x + 330, box.y + 20)
+  await pause(page)
+  await expect(currentName(page)).toHaveText('Dal 5')
+  await pinch(page, x + 180, y + 20, 20, 300)
+  expect((await centreOf(page, 'Dal 5')).width).toBeCloseTo(48 * 2.5, 0)
+})
+
+test('tek parmak kaydırır, bilgisayarda Ctrl ile tekerlek ve + − büyütür', async ({ page }) => {
+  await open(page)
+  const scrolled = () => strip(page).evaluate((el) => el.scrollLeft)
+  const start = await scrolled()
+  const { x, y } = (await strip(page).boundingBox())!
+  const session = await page.context().newCDPSession(page)
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: number) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: at === undefined ? [] : [{ x: at, y: y + 100 }] })
+  await touch('touchStart', x + 100)
+  for (let i = 1; i <= 8; i++) await touch('touchMove', x + 100 + i * 10)
+  await touch('touchEnd')
+  await expect.poll(scrolled).toBeLessThan(start - 40)
+  expect((await centreOf(page, 'Ana hal')).width).toBe(48)
+
+  await page.mouse.move(x + 180, y + 40)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, -200)
+  await page.keyboard.up('Control')
+  await expect.poll(async () => (await centreOf(page, 'Ana hal')).width).toBeGreaterThan(60)
+  await node(page, 'Kısa').focus()
+  const large = (await centreOf(page, 'Kısa')).width
+  await page.keyboard.press('-')
+  expect((await centreOf(page, 'Kısa')).width).toBeCloseTo(large * 0.8, 0)
+  await page.keyboard.press('+')
+  expect((await centreOf(page, 'Kısa')).width).toBeCloseTo(large, 0)
+})
+
+test('adlar kelime ortasından bölünmez, alttaki ad başlıkla hizalı ve tek satır', async ({ page }) => {
+  const long = 'Çok uzun bir versiyon adı, '.repeat(4).trim()
+  await open(page, [version('ana', null, 'yağmurlu'), version('b', 'ana', long)], 'b')
+  await page.evaluate(() => localStorage.setItem('poemtrace-strip-zoom', '1.6'))
+  await page.reload()
+  const name = strip(page).getByText('yağmurlu', { exact: true })
+  await expect(name).toBeVisible()
+  expect((await name.boundingBox())!.height).toBeLessThan(20) // One line.
+  const inset = await page.getByLabel('Başlık').evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft))
+  const row = page.locator('.editor > .node')
+  expect(await row.evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft))).toBe(inset)
+  const box = (await currentName(page).boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(360 - inset)
+  expect(box.height).toBeLessThan(30)
+})

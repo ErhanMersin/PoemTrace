@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction, type StoreNames } from 'idb'
 import { mergeBackup, type BackupData } from '../backup/backup'
+import { compareSiblings } from '../domain/tree'
 import type { Draft, Poem, Version } from '../domain/types'
 
 export interface PoemSummary {
@@ -33,6 +34,8 @@ export interface Repo {
    */
   takeVersions(poemId: string, inputs: { parentId: string; name: string; text: string }[]): Promise<Version[]>
   renameVersion(id: string, name: string): Promise<void>
+  /** Changes places with the version before (-1) or after (1) it under the same parent, if there is one. */
+  moveBranch(id: string, by: -1 | 1): Promise<void>
   setCurrent(poemId: string, versionId: string): Promise<void>
   /** Poems without versions are left out. */
   exportData(): Promise<BackupData>
@@ -296,6 +299,24 @@ export async function openRepo(dbName = 'poemtrace'): Promise<Repo> {
         const version = await store.get(id)
         if (!version) throw new Error('Versiyon bulunamadı')
         await store.put({ ...version, name: trimmed, nameUpdatedAt: Date.now() })
+      }),
+
+    moveBranch: (id, by) =>
+      transact(db, ['versions'], 'readwrite', async (tx) => {
+        const store = tx.objectStore('versions')
+        const version = await store.get(id)
+        if (!version) throw new Error('Versiyon bulunamadı')
+        const siblings = (await store.index('poemId').getAll(version.poemId))
+          .filter((v) => v.parentId === version.parentId)
+          .sort(compareSiblings)
+        const from = siblings.findIndex((v) => v.id === id)
+        const other = siblings[from + by]
+        if (!other) return
+        siblings[from + by] = siblings[from]!
+        siblings[from] = other
+        // All of them, so that a merge takes one device's whole order and not a mixture.
+        const updatedAt = Date.now()
+        for (const [position, sibling] of siblings.entries()) await store.put({ ...sibling, rank: { position, updatedAt } })
       }),
 
     setCurrent: (poemId, versionId) =>

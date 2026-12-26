@@ -4,6 +4,8 @@
 
 - **Versiyon al** dediğinde şiirin o anki hali bir isimle saklanır. Saklanan metin bir daha değişmez.
 - Şiirin üstündeki ağaç soldan sağa akar. Bir noktaya dokununca o versiyona geçersin, yarım kalan yazın eskisinde bekler.
+- İki parmakla ağacı büyütüp küçültürsün, büyüyünce versiyon adları görünür.
+- Dalların sırasını **Ağaç** ekranındaki **Düzenle** ile değiştirirsin.
 - Eski bir versiyona geçip yeni versiyon alırsan ağaçta yeni bir dal açılır.
 - Bir versiyonda yaptığın değişikliği **Başka versiyonlara da uygula** ile öbür dallara taşıyabilirsin. Seçtiklerinin yeni versiyonları birlikte alınır, eskileri değişmez.
 - İnternetsiz çalışır. Hesap açmak gerekmez, şiirlerin hiçbir yere gönderilmez, yalnızca kullandığın cihazda durur.

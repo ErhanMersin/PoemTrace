@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { openRepo, type Repo } from '../../src/storage/repo'
+import { buildRows } from '../../src/domain/tree'
 import type { Version } from '../../src/domain/types'
 import { upgrade } from './upgrade'
 
@@ -243,6 +244,56 @@ describe('versiyon alma', () => {
     const reopened = await openRepo(dbName)
     expect(await reopened.listPoems()).toEqual([])
     expect(await reopened.getPoem('yok')).toBeUndefined()
+  })
+})
+
+describe('dal sırası', () => {
+  const names = async (poemId: string) => buildRows((await state(poemId)).versions).map((row) => row.version.name)
+
+  async function branches() {
+    const p = await repo.createPoem('Yağmur')
+    const ana = await take(p.id, null, 'ana', 'x')
+    const a = await take(p.id, ana, 'a', 'a')
+    const b = await take(p.id, ana, 'b', 'b')
+    const c = await take(p.id, ana, 'c', 'c')
+    const a1 = await take(p.id, a, 'a1', 'a1')
+    return { p, ana, a, b, c, a1 }
+  }
+
+  test('dal kardeşleri arasında, altındakilerle birlikte yer değiştirir', async () => {
+    const { p, a, c } = await branches()
+    const before = await state(p.id)
+    expect(await names(p.id)).toEqual(['ana', 'a', 'a1', 'b', 'c'])
+    await repo.moveBranch(a.id, 1)
+    expect(await names(p.id)).toEqual(['ana', 'b', 'a', 'a1', 'c'])
+    await repo.moveBranch(c.id, -1)
+    await repo.moveBranch(c.id, -1)
+    expect(await names(p.id)).toEqual(['ana', 'c', 'b', 'a', 'a1'])
+
+    const plain = (versions: Version[]) => versions.map(({ rank, ...rest }) => rest)
+    const after = await state(p.id)
+    expect(plain(after.versions)).toEqual(plain(before.versions))
+    expect({ ...after, versions: [] }).toEqual({ ...before, versions: [] })
+  })
+
+  test('uçtaki dal ve kardeşi olmayan yerinde kalır, bilinmeyen reddedilir', async () => {
+    const { p, ana, a, c, a1 } = await branches()
+    const before = await state(p.id)
+    await repo.moveBranch(a.id, -1)
+    await repo.moveBranch(c.id, 1)
+    await repo.moveBranch(a1.id, 1)
+    await repo.moveBranch(ana.id, -1)
+    expect(await state(p.id)).toEqual(before)
+    await expect(repo.moveBranch('yok', 1)).rejects.toThrow('Versiyon bulunamadı')
+  })
+
+  test('sıralamadan sonra alınan versiyon sona gelir, adı değişen yerinde kalır', async () => {
+    const { p, ana, c } = await branches()
+    await repo.moveBranch(c.id, -1)
+    await take(p.id, ana, 'yeni', 'yeni')
+    tick()
+    await repo.renameVersion(c.id, 'C')
+    expect(await names(p.id)).toEqual(['ana', 'a', 'a1', 'C', 'b', 'yeni'])
   })
 })
 
