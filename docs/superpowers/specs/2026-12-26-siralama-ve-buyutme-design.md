@@ -12,7 +12,7 @@ Durum: Sohbette onaylandı. Silme istenmedi. "Benim kararım" diye işaretlenenl
 - Taşınan dalın altındaki her şey onunla gelir. En üstteki kardeş, şiirin üstündeki ağaçta düz çizgide süren olur.
 - Yalnızca görünüş değişir: metin, ad ve üst versiyon aynı kalır. Bir dal başka bir versiyonun altına taşınamaz, çünkü değişen satırlar üst versiyona göre gösterilir.
 - Sonradan alınan versiyon kardeşlerinin sonuna gelir. (Benim kararım)
-- Sıra yedeğe girer. İki tarafta farklıysa en son düzenlenen kalır. Eski yedekler açılır; yeni yedeği eski uygulama da açar, sırayı görmez. (Son ikisi benim kararım)
+- Sıra yedeğe girer. Eski yedekler açılır; yeni yedeği eski uygulama da açar, sırayı görmez. (Son ikisi benim kararım)
 
 ## Büyütme
 

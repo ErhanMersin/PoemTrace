@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+export { shownTitle } from '../domain/title'
 import type { Version } from '../domain/types'
 import type { PoemState, Repo } from '../storage/repo'
 import type { Autosave } from './autosave'
@@ -44,5 +45,3 @@ export function hasDraft(state: PoemState, autosave: Autosave, version: Version)
   const text = autosave.unsavedText(version.poemId, version.id) ?? stored ?? version.text
   return text !== version.text
 }
-
-export const shownTitle = (title: string): string => title || 'Adsız şiir'

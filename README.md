@@ -26,15 +26,16 @@ Bundan sonra ana ekrandaki simgeden açılır. Yeni bir sürüm çıktığında 
 **Yedek al**
 
 1. Şiir listesinde **Yedek al**'a dokun.
-2. Telefonun İndirilenler klasöründe `poemtrace-yedek-…json` dosyasını gör.
-3. Uygulamaya dönüp **Dosya indi**'ye dokun.
-4. Dosyayı telefonun dışında da bir yerde sakla, örneğin Google Drive'da.
+2. Dosyaya girecek şiirleri **Ekle** ile seç ya da **Hepsini ekle**'ye dokun, sonra alttaki düğmeyle yedekle.
+3. Telefonun İndirilenler klasöründe `poemtrace-3-yedek-…json` gibi bir dosya gör. Sayı, içindeki şiir sayısıdır.
+4. Uygulamaya dönüp **Dosya indi**'ye dokun.
+5. Dosyayı telefonun dışında da bir yerde sakla, örneğin Google Drive'da.
 
 Yedeğe versiyonlar girer, **versiyon alınmamış taslaklar girmez**. Önemli bir şey yazdıysan yedek almadan önce versiyon al.
 
 **Geri yükle ya da başka cihaza taşı**
 
-Dosyayı o cihaza aktar, uygulamayı aç, **Yedekten yükle**'ye dokun ve dosyayı seç. Yükleme birleştirir: cihazda olmayan şiir ve versiyonlar eklenir, olanlar silinmez. Aynı dosyayı iki kez yüklemek bir şeyi çoğaltmaz.
+Dosyayı o cihaza aktar, uygulamayı aç, **Yedekten yükle**'ye dokun ve dosyayı seç. Dosyadaki her şiir yeni bir şiir olarak eklenir, cihazdaki şiirlere dokunulmaz. Aynı isimli bir şiir varsa gelenin adının sonuna (1) eklenir.
 
 ## Şiirler ne zaman silinir?
 
@@ -70,7 +71,7 @@ npm run e2e          # tarayıcı testleri (Playwright), önce kendisi derler
 |---|---|
 | `src/domain` | Türler, versiyon ağacı, satır farkı |
 | `src/storage` | IndexedDB deposu |
-| `src/backup` | Yedek biçimi, doğrulama, birleştirme |
+| `src/backup` | Yedek biçimi, doğrulama, yeni şiir olarak yükleme |
 | `src/ui` | Ekranlar, otomatik kayıt, tek pencere kilidi, güncelleme |
 | `tests/unit`, `tests/e2e` | Testler |
 

@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction, type StoreNames } from 'idb'
-import { mergeBackup, type BackupData } from '../backup/backup'
+import { copiesOf, type BackupData } from '../backup/backup'
 import { compareSiblings } from '../domain/tree'
 import type { Draft, Poem, Version } from '../domain/types'
 
@@ -37,20 +37,26 @@ export interface Repo {
   /** Each list holds the versions under one parent in the order they are to have. All are stored, or none. */
   orderBranches(orders: string[][]): Promise<void>
   setCurrent(poemId: string, versionId: string): Promise<void>
-  /** Poems without versions are left out. */
-  exportData(): Promise<BackupData>
-  /** Adds what the backup has and this device lacks (see mergeBackup); all of it or nothing. */
-  importData(data: BackupData): Promise<{ addedPoems: number; addedVersions: number }>
-  /** Versions made here since the last backup; all of them if there has never been one. */
-  versionsSinceBackup(): Promise<number>
-  /** `at` is the `exportedAt` of the backup the user now has. */
-  markBackedUp(at: number): Promise<void>
+  /** These poems with their versions; those without versions are left out. */
+  exportData(poemIds: string[]): Promise<BackupData>
+  /**
+   * Adds the poems of the backup as new ones (see copiesOf); all of them or none. Tells how many there
+   * were, and how many got another name.
+   */
+  importData(data: BackupData): Promise<{ poems: number; versions: number; renamed: number }>
+  /** By poem, the number of versions made here that are in no backup. Poems with none are left out. */
+  versionsNotBackedUp(): Promise<Map<string, number>>
+  /** `at` is the `exportedAt` of the backup the user now has, with these poems. */
+  markBackedUp(at: number, poemIds: string[]): Promise<void>
 }
 
 /** What each key of the meta store holds. */
 interface Meta {
+  /** From when a backup always had every poem. */
   lastBackupAt: number
-  /** Versions loaded from files since the last backup: they are in a file already. */
+  /** By poem. */
+  backupTimes: Record<string, number>
+  /** Versions loaded from files: they are in a file already. */
   importedVersionIds: string[]
 }
 
@@ -328,76 +334,66 @@ export async function openRepo(dbName = 'poemtrace'): Promise<Repo> {
         await tx.objectStore('positions').put({ poemId, currentVersionId: versionId })
       }),
 
-    exportData: () =>
+    exportData: (poemIds) =>
       transact(db, ['poems', 'versions'], 'readonly', async (tx) => {
         // Taken before reading: a version this file misses cannot be older than this.
         const exportedAt = Date.now()
-        const [poems, versions] = await Promise.all([
+        const [allPoems, allVersions] = await Promise.all([
           tx.objectStore('poems').getAll(),
           tx.objectStore('versions').getAll(),
         ])
+        const wanted = new Set(poemIds)
+        const versions = allVersions.filter((v) => wanted.has(v.poemId))
         const withVersions = new Set(versions.map((v) => v.poemId))
         return {
           app: 'poemtrace',
           schema: 1,
           exportedAt,
-          poems: poems.filter((poem) => withVersions.has(poem.id)),
+          poems: allPoems.filter((poem) => withVersions.has(poem.id)),
           versions,
         }
       }),
 
     importData: (data) =>
-      transact(db, ['poems', 'versions', 'positions', 'meta'], 'readwrite', async (tx) => {
+      transact(db, ['poems', 'versions', 'meta'], 'readwrite', async (tx) => {
         const poemStore = tx.objectStore('poems')
         const versionStore = tx.objectStore('versions')
-        const positions = tx.objectStore('positions')
         const meta = tx.objectStore('meta')
-        const [poems, versions] = await Promise.all([poemStore.getAll(), versionStore.getAll()])
-        const merged = mergeBackup({ poems, versions }, data)
-
-        // Unchanged rows come back as the very objects read above, so only the others are written.
-        const unchanged = new Set<Poem | Version>([...poems, ...versions])
-        for (const poem of merged.poems) {
-          if (!unchanged.has(poem)) await poemStore.put(poem)
-        }
-        const localIds = new Set(versions.map((v) => v.id))
-        const added = merged.versions.filter((v) => !localIds.has(v.id))
-        for (const version of merged.versions) {
-          if (!unchanged.has(version)) await versionStore.put(version)
-        }
-
-        // Without a position the newest version is shown. Where a local poem is about to get newer
-        // ones, pin what it shows now, so the text and draft on screen do not seem to vanish.
-        for (const poemId of new Set(added.map((v) => v.poemId))) {
-          const shown = newest(versions.filter((v) => v.poemId === poemId))
-          if (shown && !(await positions.get(poemId))) await positions.add({ poemId, currentVersionId: shown.id })
-        }
-
-        if (added.length) {
-          const imported = (await readMeta(meta, 'importedVersionIds')) ?? []
-          await meta.put([...imported, ...added.map((v) => v.id)], 'importedVersionIds')
-        }
-        return { addedPoems: merged.addedPoems, addedVersions: merged.addedVersions }
+        const { poems, versions, renamed } = copiesOf(
+          data,
+          (await poemStore.getAll()).map((poem) => poem.title),
+        )
+        for (const poem of poems) await poemStore.add(poem)
+        for (const version of versions) await versionStore.add(version)
+        const imported = (await readMeta(meta, 'importedVersionIds')) ?? []
+        await meta.put([...imported, ...versions.map((v) => v.id)], 'importedVersionIds')
+        return { poems: poems.length, versions: versions.length, renamed }
       }),
 
-    versionsSinceBackup: () =>
+    versionsNotBackedUp: () =>
       transact(db, ['versions', 'meta'], 'readonly', async (tx) => {
         const meta = tx.objectStore('meta')
-        const [versions, lastBackupAt, importedIds] = await Promise.all([
+        const [versions, lastBackupAt = -Infinity, times = {}, importedIds] = await Promise.all([
           tx.objectStore('versions').getAll(),
           readMeta(meta, 'lastBackupAt'),
+          readMeta(meta, 'backupTimes'),
           readMeta(meta, 'importedVersionIds'),
         ])
         const imported = new Set(importedIds)
-        // `>=`: a version made in the same millisecond as the export may have missed the file.
-        return versions.filter((v) => !imported.has(v.id) && v.createdAt >= (lastBackupAt ?? -Infinity)).length
+        const counts = new Map<string, number>()
+        for (const { id, poemId, createdAt } of versions) {
+          // `<`: a version made in the same millisecond as the export may have missed the file.
+          if (imported.has(id) || createdAt < Math.max(lastBackupAt, times[poemId] ?? -Infinity)) continue
+          counts.set(poemId, (counts.get(poemId) ?? 0) + 1)
+        }
+        return counts
       }),
 
-    markBackedUp: (at) =>
+    markBackedUp: (at, poemIds) =>
       transact(db, ['meta'], 'readwrite', async (tx) => {
         const meta = tx.objectStore('meta')
-        await meta.put(at, 'lastBackupAt')
-        await meta.delete('importedVersionIds')
+        const times = await readMeta(meta, 'backupTimes')
+        await meta.put({ ...times, ...Object.fromEntries(poemIds.map((id) => [id, at])) }, 'backupTimes')
       }),
   }
 }

@@ -44,9 +44,12 @@ test('kendi adresi dışına istek yapmaz', async ({ page, context, baseURL }) =
   await page.getByRole('link', { name: 'Şiir', exact: true }).click()
   await pause(page)
   await openList(page)
+  await page.getByRole('region', { name: 'Yedek' }).getByRole('link', { name: 'Yedek al' }).click()
+  await page.getByRole('button', { name: 'Hepsini ekle' }).click()
   const download = page.waitForEvent('download')
-  await page.getByRole('region', { name: 'Yedek' }).getByRole('button', { name: 'Yedek al' }).click()
+  await page.getByRole('button', { name: '1 şiiri yedekle' }).click()
   await download
+  await openList(page)
   await page.reload()
   await expect(page.getByTestId('poem-item')).toHaveCount(1)
   expect(foreignRequests).toEqual([])

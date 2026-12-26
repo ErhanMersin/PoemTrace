@@ -23,7 +23,10 @@ export function PoemList({ repo, autosave }: { repo: Repo; autosave: Autosave })
       const [poems, newVersions] = await Promise.all([
         repo.listPoems(),
         // Only the reminder depends on it; the list shows without.
-        repo.versionsSinceBackup().catch(() => 0),
+        repo.versionsNotBackedUp().then(
+          (counts) => [...counts.values()].reduce((a, b) => a + b, 0),
+          () => 0,
+        ),
       ])
       setShown({ poems, newVersions })
     } catch {
@@ -73,7 +76,7 @@ export function PoemList({ repo, autosave }: { repo: Repo; autosave: Autosave })
           Kaydedilemedi. Yeniden dene.
         </p>
       )}
-      <BackupPanel repo={repo} autosave={autosave} newVersions={newVersions} onChanged={load}>
+      <BackupPanel autosave={autosave} newVersions={newVersions} onChanged={load}>
         {poems.length === 0 && <p class="empty">Burada henüz şiir yok. Yazmaya başlamak için Yeni şiir düğmesine dokun.</p>}
         <ul>
           {poems.map(({ poem, versionCount, hasDraft }) => (

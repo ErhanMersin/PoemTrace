@@ -57,13 +57,12 @@ Ana hal
 
 ## Yedek ve dosyayla taşıma
 
-- "Yedek al" bütün şiirleri tek dosya olarak indirir. Dosyada her versiyonun kimliği, üst versiyonu, adı, metni ve tarihi bulunur, bu yüzden ağaç aynen geri kurulur.
-- "Yedekten yükle" **birleştirir**: Cihazda olmayan şiir ve versiyonları ekler, var olanları silmez. Aynı dosya iki kez yüklenirse hiçbir şey çoğalmaz.
-- Aynı versiyondan iki cihazda da devam edildiyse yükleme sonrası iki ayrı dal görünür.
-- Başlık ya da versiyon adı iki tarafta farklıysa en son değiştirilen kalır. (Benim kararım)
+- "Yedek al" bir seçim ekranı açar. Şiirler tek tek ya da "Hepsini ekle" ile eklenir ve tek dosya olarak iner. Dosyanın adında `poemtrace`ten hemen sonra şiir sayısı yazar. (Kullanıcının sonraki isteği)
+- Dosyada her versiyonun kimliği, üst versiyonu, adı, metni ve tarihi bulunur, bu yüzden ağaç aynen geri kurulur.
+- "Yedekten yükle" dosyadaki her şiiri yeni şiir olarak ekler. Aynı isimli şiir varsa gelenin sonuna (1) konur. Birleştirme, üstüne yazma, dal ekleme yoktur. (Kullanıcının sonraki isteği, önceki birleştirmenin yerine geçti)
 - Bozuk ya da başka türden bir dosya seçilirse açık bir hata gösterilir, mevcut veriye dokunulmaz.
 - Taslaklar yedeğe girmez. Yedek alırken versiyon alınmamış taslak varsa uygulama bunu söyler.
-- Son yedekten sonra 5 ya da daha çok yeni versiyon biriktiyse liste ekranında küçük bir hatırlatma çıkar. (Sayı benim kararım)
+- Yedeği alınmamış 5 ya da daha çok versiyon biriktiyse liste ekranında küçük bir hatırlatma çıkar. (Sayı benim kararım)
 
 ## Kısıtlar
 

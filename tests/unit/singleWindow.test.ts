@@ -26,7 +26,7 @@ test('yerini kaptıran pencerede her yazma reddedilir, okuma sürer', async () =
       'createPoem', 'renamePoem', 'deletePoem', 'saveDraft', 'takeVersion', 'takeVersions', 'renameVersion', 'orderBranches', 'setCurrent',
       'importData', 'markBackedUp',
     ],
-    read: ['listPoems', 'getPoem', 'exportData', 'versionsSinceBackup'],
+    read: ['listPoems', 'getPoem', 'exportData', 'versionsNotBackedUp'],
   }
   const called: string[] = []
   const repo = Object.fromEntries(

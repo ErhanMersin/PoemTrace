@@ -1,3 +1,4 @@
+import { shownTitle } from '../domain/title'
 import type { Poem, Rank, Version } from '../domain/types'
 
 export interface BackupData {
@@ -77,9 +78,9 @@ const readVersion = (row: Fields): Version => ({
 
 /**
  * True if ids are unique and every poem's versions form one tree: a single root, parents within the
- * same poem, no cycles. A poem may be without versions only where `mayBeEmpty` says so.
+ * same poem, no cycles.
  */
-function isForest(poems: Poem[], versions: Version[], mayBeEmpty: (poemId: string) => boolean): boolean {
+function isForest(poems: Poem[], versions: Version[]): boolean {
   const poemIds = new Set(poems.map((poem) => poem.id))
   const byId = new Map(versions.map((version) => [version.id, version]))
   if (poemIds.size !== poems.length || byId.size !== versions.length) return false
@@ -105,7 +106,7 @@ function isForest(poems: Poem[], versions: Version[], mayBeEmpty: (poemId: strin
     for (const child of children.get(reached[i]!) ?? []) reached.push(child)
   }
   // Whatever no root leads to is in a cycle.
-  return reached.length === versions.length && poems.every((poem) => rooted.has(poem.id) || mayBeEmpty(poem.id))
+  return reached.length === versions.length && poems.every((poem) => rooted.has(poem.id))
 }
 
 /** Reads a backup file, keeping only known fields. Throws BackupError unless all of it is sound. */
@@ -123,48 +124,43 @@ export function parseBackup(json: string): BackupData {
   const exportedAt = time(file.exportedAt)
   const poems = list(file.poems).map(readPoem)
   const versions = list(file.versions).map(readVersion)
-  if (!isForest(poems, versions, () => false)) throw broken()
+  if (!isForest(poems, versions)) throw broken()
   return { app: 'poemtrace', schema: 1, exportedAt, poems, versions }
 }
 
 /**
- * Adds to the local rows what only `incoming` has. Of a row on both sides, only the title, name or
- * place among siblings can change, to the more recently set one; local rows that do not change are returned as the same objects.
- * Throws BackupError if `incoming` contradicts the local rows so that the result would not be a forest.
+ * The poems of a file as new ones, so that loading it changes nothing that is there. A poem whose name
+ * is `taken` gets a number after it.
  */
-export function mergeBackup(
-  local: Pick<BackupData, 'poems' | 'versions'>,
-  incoming: BackupData,
-): { poems: Poem[]; versions: Version[]; addedPoems: number; addedVersions: number } {
-  const poems = new Map(local.poems.map((poem) => [poem.id, poem]))
-  for (const poem of incoming.poems) {
-    const mine = poems.get(poem.id)
-    if (!mine) poems.set(poem.id, poem)
-    else if (poem.titleUpdatedAt > mine.titleUpdatedAt) {
-      poems.set(poem.id, { ...mine, title: poem.title, titleUpdatedAt: poem.titleUpdatedAt })
-    }
+export function copiesOf(
+  { poems, versions }: Pick<BackupData, 'poems' | 'versions'>,
+  taken: Iterable<string>,
+): { poems: Poem[]; versions: Version[]; renamed: number } {
+  const versionIds = new Map(versions.map(({ id }) => [id, crypto.randomUUID() as string]))
+  const poemIds = new Map(poems.map(({ id }) => [id, crypto.randomUUID() as string]))
+  const names = new Set([...taken].map((title) => shownTitle(title.trim())))
+  let renamed = 0
+
+  function freeTitle(title: string): string {
+    const name = shownTitle(title.trim())
+    if (!names.has(name)) return title
+    renamed++
+    for (let n = 1; ; n++) if (!names.has(`${name} (${n})`)) return `${name} (${n})`
   }
 
-  const versions = new Map(local.versions.map((version) => [version.id, version]))
-  for (const version of incoming.versions) {
-    const mine = versions.get(version.id)
-    if (!mine) {
-      versions.set(version.id, version)
-      continue
-    }
-    const { name, nameUpdatedAt, rank } = version
-    const renamed = nameUpdatedAt > mine.nameUpdatedAt
-    const moved = rank !== undefined && rank.updatedAt > (mine.rank?.updatedAt ?? -Infinity)
-    if (renamed || moved) versions.set(version.id, { ...mine, ...(renamed && { name, nameUpdatedAt }), ...(moved && { rank }) })
-  }
-
-  const merged = { poems: [...poems.values()], versions: [...versions.values()] }
-  // A local poem may still be only a draft; one coming from a file must end up with a tree.
-  const localPoems = new Set(local.poems.map((poem) => poem.id))
-  if (!isForest(merged.poems, merged.versions, (poemId) => localPoems.has(poemId))) throw broken()
+  const copies = poems.map((poem) => {
+    const title = freeTitle(poem.title)
+    names.add(shownTitle(title.trim()))
+    return { ...poem, id: poemIds.get(poem.id)!, title }
+  })
   return {
-    ...merged,
-    addedPoems: merged.poems.length - local.poems.length,
-    addedVersions: merged.versions.length - local.versions.length,
+    poems: copies,
+    renamed,
+    versions: versions.map((version) => ({
+      ...version,
+      id: versionIds.get(version.id)!,
+      poemId: poemIds.get(version.poemId)!,
+      parentId: version.parentId === null ? null : versionIds.get(version.parentId)!,
+    })),
   }
 }

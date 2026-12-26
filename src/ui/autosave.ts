@@ -31,12 +31,12 @@ export interface Autosave {
   switchTo(poemId: string, versionId: string, wanted: () => boolean): Promise<boolean>
   deletePoem(poemId: string): Promise<void>
   /**
-   * Reads a backup, then merges it after the saves before it. Only the merge is queued: a file may
-   * take long to arrive, and no screen waits for that.
+   * Reads a backup, then adds it after the saves before it. Only the adding is queued: a file may take
+   * long to arrive, and no screen waits for that.
    */
   importBackup(read: () => Promise<BackupData>): ReturnType<Repo['importData']>
   /**
-   * Undefined if no import is being read or merged. Else it resolves once none is: false if one of
+   * Undefined if no import is being read or added. Else it resolves once none is: false if one of
    * them failed. Never rejects.
    */
   runningImport(): Promise<boolean> | undefined

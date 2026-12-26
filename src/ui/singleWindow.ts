@@ -117,7 +117,7 @@ const ACCESS: Record<keyof Repo, 'read' | 'write'> = {
   setCurrent: 'write',
   exportData: 'read',
   importData: 'write',
-  versionsSinceBackup: 'read',
+  versionsNotBackedUp: 'read',
   markBackedUp: 'write',
 }
 

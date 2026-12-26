@@ -3,6 +3,7 @@ import { screenChanged } from './secondTap'
 
 export type Route =
   | { screen: 'list' }
+  | { screen: 'backup' }
   | { screen: 'poem'; poemId: string }
   | { screen: 'tree'; poemId: string }
   | { screen: 'version'; poemId: string; versionId: string }
@@ -10,6 +11,7 @@ export type Route =
 
 /** Unknown addresses are the list. */
 export function parseRoute(hash: string): Route {
+  if (hash === '#/yedek') return { screen: 'backup' }
   const [, poemId, tree, versionId, carry] = /^#\/siir\/([^/]+)(\/agac(?:\/([^/]+)(\/uygula)?)?)?$/.exec(hash) ?? []
   if (!poemId) return { screen: 'list' }
   if (versionId) return { screen: carry ? 'carry' : 'version', poemId, versionId }
@@ -20,6 +22,8 @@ export function href(route: Route): string {
   switch (route.screen) {
     case 'list':
       return '#/'
+    case 'backup':
+      return '#/yedek'
     case 'poem':
       return `#/siir/${route.poemId}`
     case 'tree':

@@ -363,7 +363,7 @@ test('yedek yüklemesi sırasında gelen Yenile beklemesi, yükleme bitmeden dö
   await pause()
   expect(ended).toBeUndefined()
   finish()
-  await expect(imported).resolves.toEqual({ addedPoems: 0, addedVersions: 0 })
+  await expect(imported).resolves.toEqual({ poems: 0, versions: 0, renamed: 0 })
   await waited
   expect(ended).toBe(true)
   expect(autosave.runningImport()).toBeUndefined()

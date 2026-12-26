@@ -343,14 +343,15 @@ describe('birkaç versiyon birden', () => {
   })
 
   test('konumu kayıtlı olmayan şiirde görünen versiyon değişmez', async () => {
-    const { p, k1 } = await seed()
-    const data = await repo.exportData()
+    const { p } = await seed()
+    const data = await repo.exportData([p.id])
     const other = await openRepo(`test-${crypto.randomUUID()}`)
     await other.importData(data)
-    expect((await other.getPoem(p.id))!.currentVersionId).toBe(k1.id)
+    const copy = (await other.listPoems())[0]!.poem.id
+    const newest = (await other.getPoem(copy))!.currentVersionId!
     tick()
-    await other.takeVersions(p.id, [{ parentId: k1.id, name: 'n', text: 'z' }])
-    expect((await other.getPoem(p.id))!.currentVersionId).toBe(k1.id)
+    await other.takeVersions(copy, [{ parentId: newest, name: 'n', text: 'z' }])
+    expect((await other.getPoem(copy))!.currentVersionId).toBe(newest)
   })
 })
 

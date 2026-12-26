@@ -17,7 +17,7 @@ import {
   treeRow,
 } from './helpers'
 
-const FILE_NAME = /^poemtrace-yedek-\d{4}-\d{2}-\d{2}-\d{4}\.json$/
+const FILE_NAME = /^poemtrace-1-yedek-\d{4}-\d{2}-\d{2}-\d{4}\.json$/
 const DRAFTS = '1 şiirde versiyon alınmamış taslak var, yedeğe girmez.'
 const SAVED = "Yedek kaydedildi. Dosyayı telefonun dışında da bir yerde sakla, örneğin Google Drive'da."
 const started = (name: string) =>
@@ -26,16 +26,29 @@ const NOT_OURS = 'Bu dosya bir PoemTrace yedeği değil.'
 const UNREADABLE = 'Bu dosya okunamadı: PoemTrace yedeği değil ya da eksik inmiş. Hiçbir şey değişmedi.'
 
 const panel = (page: Page) => page.getByRole('region', { name: 'Yedek' })
-const exportButton = (page: Page) => panel(page).getByRole('button', { name: 'Yedek al' })
+const exportButton = (page: Page) => panel(page).getByRole('link', { name: 'Yedek al' })
 const picker = (page: Page) => page.getByLabel('Yedekten yükle')
 const reminder = (page: Page) => page.getByTestId('backup-reminder')
 const items = (page: Page) => page.getByTestId('poem-item')
 const arrived = (page: Page) => page.getByRole('button', { name: 'Dosya indi' })
 const dismiss = (page: Page) => page.getByRole('button', { name: 'Kapat' })
 
-async function backUp(page: Page): Promise<Download> {
-  const download = page.waitForEvent('download')
+const addAll = (page: Page) => page.getByRole('button', { name: 'Hepsini ekle' })
+const save = (page: Page) => page.getByRole('button', { name: /^\d+ şiiri yedekle$/ })
+const choices = (page: Page) => page.getByTestId('backup-item')
+
+/** From the list to the screen where the poems are chosen, and all of them. */
+async function chooseAll(page: Page): Promise<void> {
   await exportButton(page).click()
+  await addAll(page).click()
+  await expect(save(page)).toBeEnabled()
+}
+
+/** From the list. Ends with the question whether the file arrived. */
+async function backUp(page: Page): Promise<Download> {
+  await chooseAll(page)
+  const download = page.waitForEvent('download')
+  await save(page).click()
   const file = await download
   await expect(page.getByRole('status')).toContainText(`Yedek indiriliyor: ${file.suggestedFilename()}.`)
   return file
@@ -114,6 +127,7 @@ test('yedek başka cihazda ağacı kurar', async ({ page, browser }) => {
   await openList(page)
   const download = await backUp(page)
   expect(download.suggestedFilename()).toMatch(FILE_NAME)
+  await openList(page)
   await page.getByRole('link', { name: 'Yağmur' }).click()
   await openTree(page)
   const names = await page.getByTestId('tree-row').locator('.tree-name').allTextContents()
@@ -141,38 +155,75 @@ test('yedek başka cihazda ağacı kurar', async ({ page, browser }) => {
   await context.close()
 })
 
-test('iki cihazda devam edilen şiir iki dal olur, taslak durur, aynı dosya çoğaltmaz', async ({ page, browser }) => {
-  await onePoem(page)
+test('dosyaya yalnızca eklenen şiirler girer, adında sayısı yazar', async ({ page, browser }) => {
+  await seedPoems(page, 4)
+  await exportButton(page).click()
+  await expect(page.getByRole('button', { name: 'Şiir eklenmedi' })).toHaveAttribute('aria-disabled', 'true')
+  const add = (name: string) => page.getByRole('button', { name: `Ekle: ${name}`, exact: true })
+  const remove = (name: string) => page.getByRole('button', { name: `Çıkar: ${name}`, exact: true })
+  await add('Şiir 2').click()
+  await add('Şiir 3').click()
+  await add('Şiir 4').click()
+  await expect(save(page)).toHaveText('3 şiiri yedekle')
+  await remove('Şiir 3').click()
+  await expect(add('Şiir 3')).toBeVisible()
+  await expect(save(page)).toHaveText('2 şiiri yedekle')
+
+  const download = page.waitForEvent('download')
+  await save(page).click()
+  const file = await download
+  expect(file.suggestedFilename()).toMatch(/^poemtrace-2-yedek-\d{4}-\d{2}-\d{2}-\d{4}\.json$/)
   const context = await browser.newContext()
   const other = await context.newPage()
   await other.goto('./')
-  await picker(other).setInputFiles(await (await backUp(page)).path())
-  await expect(items(other)).toHaveCount(1)
-
-  await page.getByRole('link', { name: 'Yağmur' }).click()
-  await write(page, 'bir telefonda', 'Telefon')
-  await openList(page)
-  // The same spot as the download before.
-  await pause(page)
-  const fromPhone = await (await backUp(page)).path()
-
-  await other.getByRole('link', { name: 'Yağmur' }).click()
-  await write(other, 'bir masada', 'Bilgisayar')
-  await other.getByLabel('Şiirin').fill('bir masada yarım')
-  await openList(other)
-  await picker(other).setInputFiles(fromPhone)
-  await expect(other.getByRole('status')).toHaveText('0 şiir, 1 versiyon eklendi.')
-  await picker(other).setInputFiles(fromPhone)
-  await expect(other.getByRole('status')).toHaveText('Her şey zaten güncel.')
-  await expect(other.getByTestId('version-count')).toHaveText('3 versiyon')
-
-  await other.getByRole('link', { name: 'Yağmur' }).click()
-  await expect(other.getByLabel('Şiirin')).toHaveValue('bir masada yarım')
-  await other.getByRole('link', { name: 'Ağaç' }).click()
-  await expect(other.getByTestId('tree-row')).toHaveCount(3)
-  await expect(other.getByTestId('tree-row').filter({ hasText: 'Telefon' })).toBeVisible()
-  await expect(other.getByTestId('tree-row').filter({ hasText: 'Bilgisayar' })).toBeVisible()
+  await picker(other).setInputFiles(await file.path())
+  await expect(other.getByRole('status')).toHaveText('2 şiir, 2 versiyon eklendi.')
+  await expect(items(other).locator('.poem-title')).toHaveText(['Şiir 4', 'Şiir 2'])
   await context.close()
+})
+
+test('Hepsini ekle, sonra Hepsini çıkar; versiyonu olmayan eklenemez', async ({ page }) => {
+  await seedPoems(page, 3)
+  await newPoem(page, 'Yarım', 'bir')
+  await openList(page)
+  await exportButton(page).click()
+  await expect(choices(page)).toHaveCount(4)
+  await expect(choices(page).filter({ hasText: 'Yarım' })).toContainText('Versiyonu yok, yedeğe girmez')
+  await expect(page.getByRole('button', { name: 'Ekle: Yarım' })).toHaveCount(0)
+  await addAll(page).click()
+  await expect(save(page)).toHaveText('3 şiiri yedekle')
+  await expect(page.getByRole('button', { name: /^Çıkar: / })).toHaveCount(3)
+  await page.getByRole('button', { name: 'Hepsini çıkar' }).click()
+  await expect(save(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Ekle: / })).toHaveCount(3)
+  await page.goBack()
+  await expect(items(page)).toHaveCount(4)
+})
+
+test('aynı isimli şiir sonuna (1) eklenip ayrı gelir, eldeki şiir ve taslağı değişmez', async ({ page }) => {
+  await onePoem(page)
+  const file = await (await backUp(page)).path()
+  await openList(page)
+  await page.getByRole('link', { name: 'Yağmur' }).click()
+  await write(page, 'bir iki', 'Sonraki')
+  await page.getByLabel('Şiirin').fill('bir iki yarım')
+  await openList(page)
+
+  await picker(page).setInputFiles(file)
+  const about = 'Aynı isimden zaten olduğu için 1 şiirin adının sonuna sayı eklendi.'
+  await expect(page.getByRole('status')).toHaveText(`1 şiir, 1 versiyon eklendi. ${about}`)
+  await expect(items(page).locator('.poem-title')).toHaveText(['Yağmur', 'Yağmur (1)'])
+  await picker(page).setInputFiles(file)
+  await expect(items(page)).toHaveCount(3)
+  await expect(items(page).filter({ hasText: 'Yağmur (2)' })).toHaveCount(1)
+  await expect(items(page).first()).toContainText('2 versiyon')
+
+  await items(page).first().getByRole('link').click()
+  await expect(page.getByLabel('Şiirin')).toHaveValue('bir iki yarım')
+  await openList(page)
+  await page.getByRole('link', { name: 'Yağmur (1)' }).click()
+  await expect(page.getByLabel('Başlık')).toHaveValue('Yağmur (1)')
+  await expect(page.getByLabel('Şiirin')).toHaveValue('bir')
 })
 
 test('bozuk dosya hata verir, şiirler durur, aynı dosya yeniden seçilebilir', async ({ page }) => {
@@ -241,16 +292,18 @@ test('saklanamayan metin de taslak sayılır', async ({ page }) => {
   await expect(page.getByRole('status')).toContainText(DRAFTS)
 })
 
-test('versiyon yoksa dosya inmez', async ({ page }) => {
-  const downloads: Download[] = []
-  page.on('download', (download) => downloads.push(download))
+test('versiyon yoksa yedeklenecek bir şey yoktur', async ({ page }) => {
+  const nothing = page.getByText('Yedeklenecek versiyon yok. Önce bir şiirde versiyon al.')
   await exportButton(page).click()
-  await expect(page.getByRole('status')).toHaveText('Yedeklenecek versiyon yok.')
+  await expect(nothing).toBeVisible()
+  await openList(page)
   await newPoem(page, 'Yağmur', 'bir')
   await openList(page)
   await exportButton(page).click()
-  await expect(page.getByRole('status')).toHaveText(`Yedeklenecek versiyon yok. ${DRAFTS}`)
-  expect(downloads).toHaveLength(0)
+  await expect(nothing).toBeVisible()
+  await expect(choices(page)).toHaveCount(1)
+  await expect(addAll(page)).toHaveCount(0)
+  await expect(page.getByRole('contentinfo')).toHaveCount(0)
 })
 
 test('hatırlatma 5. versiyonda çıkar, dosya indi denince kaybolur', async ({ page }) => {
@@ -262,40 +315,50 @@ test('hatırlatma 5. versiyonda çıkar, dosya indi denince kaybolur', async ({ 
   await page.getByRole('link', { name: 'Yağmur' }).click()
   await write(page, '5', 'Hal 5')
   await openList(page)
-  await expect(reminder(page)).toContainText('Son yedekten beri 5 yeni versiyon var.')
+  await expect(reminder(page)).toContainText('Yedeği alınmamış 5 versiyon var.')
 
+  await reminder(page).getByRole('link', { name: 'Yedek al' }).click()
+  await expect(choices(page)).toContainText('Yedeği yok')
+  await addAll(page).click()
   const download = page.waitForEvent('download')
-  await reminder(page).getByRole('button', { name: 'Yedek al' }).click()
+  await save(page).click()
   const name = (await download).suggestedFilename()
   await expect(page.getByRole('status')).toHaveText(started(name))
-  await expect(reminder(page)).toBeVisible()
+  await pause(page)
   await arrived(page).click()
-  await expect(reminder(page)).toHaveCount(0)
   await expect(page.getByRole('status')).toHaveText(SAVED)
   await expect(arrived(page)).toHaveCount(0)
+  await expect(choices(page)).not.toContainText('yede')
+  await pause(page)
+  await dismiss(page).click()
+  await expect(items(page)).toHaveCount(1)
+  await expect(reminder(page)).toHaveCount(0)
   await page.reload()
   await expect(exportButton(page)).toBeVisible()
   await expect(reminder(page)).toHaveCount(0)
 })
 
+test('yedeği alınmayan şiirin versiyonları hatırlatılmaya devam eder', async ({ page }) => {
+  await seedPoems(page, 7)
+  await exportButton(page).click()
+  await page.getByRole('button', { name: 'Ekle: Şiir 1' }).click()
+  await save(page).click()
+  await pause(page)
+  await arrived(page).click()
+  await expect(page.getByRole('status')).toHaveText(SAVED)
+  await expect(choices(page).filter({ hasText: 'Yedeği yok' })).toHaveCount(6)
+  await openList(page)
+  await expect(reminder(page)).toContainText('6 versiyon')
+})
+
 test('dosya indi denmeden hiçbir şey yedeklendi sayılmaz', async ({ page }) => {
   await seedPoems(page, 5)
   await backUp(page)
-  await expect(reminder(page)).toBeVisible()
-  await page.getByRole('link', { name: 'Şiir 1' }).click()
   await openList(page)
-  await expect(reminder(page)).toContainText('5 yeni versiyon')
+  await expect(reminder(page)).toContainText('5 versiyon')
+  await exportButton(page).click()
   await expect(arrived(page)).toHaveCount(0)
-  await page.reload()
-  await expect(reminder(page)).toContainText('5 yeni versiyon')
-})
-
-test('yeni Yedek al bekleyen sorunun yerini alır', async ({ page }) => {
-  await seedPoems(page, 5)
-  await backUp(page)
-  await pause(page)
-  await backUp(page)
-  await expect(arrived(page)).toHaveCount(1)
+  await expect(choices(page).filter({ hasText: 'Yedeği yok' })).toHaveCount(5)
 })
 
 test('indirmeyle onay arasında alınan versiyon yedeklenmemiş sayılır', async ({ page }) => {
@@ -314,30 +377,35 @@ test('indirmeyle onay arasında alınan versiyon yedeklenmemiş sayılır', asyn
     await new Promise((resolve) => (tx.oncomplete = resolve))
     db.close()
   })
+  await pause(page)
   await arrived(page).click()
   await expect(page.getByRole('status')).toHaveText(SAVED)
-  await expect(reminder(page)).toContainText('6 yeni versiyon')
+  await expect(choices(page).filter({ hasText: '6 tanesi yedekte değil' })).toHaveCount(1)
+  await openList(page)
+  await expect(reminder(page)).toContainText('6 versiyon')
 })
 
 test('taslaklar sayılamasa da dosya iner', async ({ page }) => {
   await seedPoems(page, 5)
+  await chooseAll(page)
   await page.evaluate(() => {
     IDBObjectStore.prototype.get = () => {
       throw new DOMException('Broken', 'UnknownError')
     }
   })
-  await backUp(page)
+  const download = page.waitForEvent('download')
+  await save(page).click()
+  await download
   await expect(page.getByRole('status')).toContainText('Taslaklar sayılamadı. Versiyon alınmamış taslak yedeğe girmez.')
   await expect(arrived(page)).toBeVisible()
 })
 
-test('sonuç kapatılır, ikinci dokunuş altındaki şiiri açmaz', async ({ page }) => {
+test('sonuç kapatılınca seçim durur, ikinci dokunuş altındakine basmaz', async ({ page }) => {
   await seedPoems(page, 20)
   await backUp(page)
   const box = (await dismiss(page).boundingBox())!
   expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
   await pause(page)
-  // What the second tap of a double tap would reach, once the result is gone.
   await page.evaluate(() => {
     const reached: string[] = []
     Object.assign(window, { reached })
@@ -346,10 +414,8 @@ test('sonuç kapatılır, ikinci dokunuş altındaki şiiri açmaz', async ({ pa
   await doubleTap(page, dismiss(page), 100)
   expect(await page.evaluate(() => (window as unknown as { reached: string[] }).reached)).toEqual(['Kapat'])
   await expect(page.getByRole('status')).toHaveText('')
-  await expect(dismiss(page)).toHaveCount(0)
   await expect(arrived(page)).toHaveCount(0)
-  await expect(items(page)).toHaveCount(20)
-  await expect(reminder(page)).toBeVisible()
+  await expect(save(page)).toHaveText('20 şiiri yedekle')
 })
 
 test('hatırlatma şiirlerle birlikte görünür', async ({ page }) => {
@@ -381,56 +447,63 @@ test('yeni versiyonlar sayılamazsa liste yine görünür', async ({ page }) => 
   await expect(reminder(page)).toHaveCount(0)
 })
 
-test('boştaki yedek düğmeleri etkin görünür, meşgulken belli olur', async ({ page }) => {
-  const look = () => exportButton(page).evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).opacity])
+test('boştaki yükleme düğmesi etkin görünür, meşgulken belli olur', async ({ page }) => {
+  const button = page.locator('.file-button')
+  const look = () => button.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).opacity])
   const ink = await page.evaluate(() => getComputedStyle(document.body).color)
   expect(await look()).toEqual([ink, '1'])
-  await exportButton(page).evaluate((el) => el.setAttribute('aria-disabled', 'true'))
+  await button.evaluate((el) => el.setAttribute('aria-disabled', 'true'))
   expect((await look())[1]).toBe('0.45')
 })
 
-test('çok şiirde hatırlatma ve sonuç kaydırmadan görünür', async ({ page }) => {
+test('çok şiirde hatırlatma, yedekleme düğmesi ve sonuç kaydırmadan görünür', async ({ page }) => {
   await seedPoems(page, 20)
   await expect(reminder(page)).toBeInViewport({ ratio: 1 })
-  const download = page.waitForEvent('download')
-  await reminder(page).getByRole('button', { name: 'Yedek al' }).click()
-  await download
+  await chooseAll(page)
+  await expect(save(page)).toBeInViewport({ ratio: 1 })
+  await choices(page).last().scrollIntoViewIfNeeded()
+  await expect(choices(page).last()).toBeInViewport({ ratio: 0.99 })
+  await expect(save(page)).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('button', { name: 'Hepsini çıkar' })).toBeInViewport({ ratio: 1 })
+  await save(page).click()
   await expect(page.getByRole('status')).toBeInViewport({ ratio: 1 })
   await expect(arrived(page)).toBeInViewport({ ratio: 1 })
 })
 
-test('yedek alınamazsa uyarır, hatırlatma durur', async ({ page }) => {
+test('yedek alınamazsa uyarır, yedeklendi sayılmaz', async ({ page }) => {
   await seedPoems(page, 5)
   const downloads: Download[] = []
   page.on('download', (download) => downloads.push(download))
+  await chooseAll(page)
   await page.evaluate(() => {
-    const { getAll } = IDBObjectStore.prototype
     IDBObjectStore.prototype.getAll = () => {
       throw new DOMException('Broken', 'UnknownError')
     }
-    Object.assign(window, { restoreReads: () => (IDBObjectStore.prototype.getAll = getAll) })
   })
-  await exportButton(page).click()
+  await save(page).click()
   await expect(page.getByRole('alert')).toHaveText('Yedek alınamadı. Yeniden dene.')
-  await expect(reminder(page)).toBeVisible()
   expect(downloads).toHaveLength(0)
-
-  await page.evaluate(() => (window as unknown as { restoreReads(): void }).restoreReads())
+  await page.goto('./')
   await page.reload()
-  await expect(reminder(page)).toContainText('5 yeni versiyon')
+  await expect(reminder(page)).toContainText('5 versiyon')
 })
 
-test('yedek tarihi yazılamazsa uyarır, hatırlatma kalır', async ({ page }) => {
+test('yedek tarihi yazılamazsa uyarır, sonra yeniden alınabilir', async ({ page }) => {
   await seedPoems(page, 5)
   await backUp(page)
   await failWrites(page, 'meta')
+  await pause(page)
   await arrived(page).click()
-  await expect(page.getByRole('alert')).toHaveText('Yedek alındığı kaydedilemedi. Yeniden “Yedek al”a dokun.')
-  await expect(reminder(page)).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveText('Yedek alındığı kaydedilemedi. Yeniden yedek al.')
   await restoreWrites(page)
   await pause(page)
-  await backUp(page)
+  await dismiss(page).click()
+  await pause(page)
+  await save(page).click()
+  await pause(page)
   await arrived(page).click()
+  await expect(page.getByRole('status')).toHaveText(SAVED)
+  await openList(page)
   await expect(reminder(page)).toHaveCount(0)
 })
 
@@ -440,7 +513,7 @@ test.describe('saat dilimi', () => {
   test('dosya adında yerel tarih ve saat vardır', async ({ page }) => {
     await onePoem(page)
     await page.clock.setFixedTime(new Date('2027-03-01T22:30:00Z'))
-    expect((await backUp(page)).suggestedFilename()).toBe('poemtrace-yedek-2027-03-02-0130.json')
+    expect((await backUp(page)).suggestedFilename()).toBe('poemtrace-1-yedek-2027-03-02-0130.json')
   })
 })
 
@@ -449,24 +522,21 @@ for (const gap of [40, 250]) {
     await seedPoems(page, 20)
     const downloads: Download[] = []
     page.on('download', (download) => downloads.push(download))
-    await doubleTap(page, reminder(page).getByRole('button', { name: 'Yedek al' }), gap)
+    await doubleTap(page, reminder(page).getByRole('link', { name: 'Yedek al' }), gap)
+    await expect(choices(page)).toHaveCount(20)
+    await expect(page.getByRole('button', { name: 'Şiir eklenmedi' })).toBeVisible()
+    await pause(page)
+    await addAll(page).click()
+    await doubleTap(page, save(page), gap)
     await expect.poll(() => downloads.length).toBe(1)
     await expect(arrived(page)).toBeVisible()
-
-    // The question opens over the foot of the list, where this button is.
-    await exportButton(page).scrollIntoViewIfNeeded()
-    await dismiss(page).click()
     await pause(page)
-    await doubleTap(page, exportButton(page), gap)
-    await expect.poll(() => downloads.length).toBe(2)
-    await expect(arrived(page)).toBeVisible()
-    await expect(reminder(page)).toBeAttached()
-    await expect(items(page)).toHaveCount(20)
-
-    // The reminder goes, and the list moves up under the finger.
     await doubleTap(page, arrived(page), gap)
-    await expect(reminder(page)).toHaveCount(0)
+    await expect(page.getByRole('status')).toHaveText(SAVED)
+    await pause(page)
+    await doubleTap(page, dismiss(page), gap)
     await expect(items(page)).toHaveCount(20)
+    expect(downloads).toHaveLength(1)
   })
 }
 
@@ -510,18 +580,30 @@ test('dosya seçici klavyeyle açılır', async ({ page }) => {
   await expect(picker(page)).not.toHaveAttribute('accept')
 })
 
-test('yedek bölümü 360 pikselde taşmaz, dokunma hedefleri yeterli', async ({ page }) => {
+test('yedek ekranları 360 pikselde taşmaz, dokunma hedefleri yeterli', async ({ page }) => {
   await seedPoems(page, 5)
-  await backUp(page)
-  expect(await page.locator('.poem-list').evaluate((el) => el.scrollWidth)).toBe(360)
   await choose(page, 'x')
   await expect(page.getByRole('alert')).toBeVisible()
   const size = await page.locator('.poem-list').evaluate((el) => [el.scrollWidth, el.clientWidth, innerWidth])
   expect(size).toEqual([360, 360, 360])
-  for (const target of [exportButton(page), picker(page)]) {
+  const enough = async (target: ReturnType<typeof picker>) => {
     const box = (await target.boundingBox())!
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
   }
+  await enough(exportButton(page))
+  await enough(picker(page))
+  await newPoem(page, 'uzunbirşiiradı'.repeat(8), 'bir')
+  await takeVersion(page, 'Ana hal')
+  await openList(page)
+  await exportButton(page).click()
+  await enough(page.getByRole('button', { name: 'Ekle: Şiir 1' }))
+  await addAll(page).click()
+  for (const part of ['.backup-view', '.backup-view ul']) {
+    expect(await page.locator(part).evaluate((el) => [el.scrollWidth, innerWidth])).toEqual([360, 360])
+  }
+  await save(page).click()
+  await expect(arrived(page)).toBeVisible()
+  expect(await page.locator('.backup-view').evaluate((el) => el.scrollWidth)).toBe(360)
 })
 
 test('yedek okunurken şiir açılır, yazılan saklanır, listeye dönünce yüklenen de gelir', async ({ page }) => {

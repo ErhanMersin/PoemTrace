@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
+import { openDB } from 'idb'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { BackupError, mergeBackup, parseBackup, type BackupData } from '../../src/backup/backup'
+import { BackupError, copiesOf, parseBackup, type BackupData } from '../../src/backup/backup'
 import { openRepo, type Repo } from '../../src/storage/repo'
 import type { Poem, Version } from '../../src/domain/types'
 
@@ -162,90 +163,47 @@ describe('dal sırası', () => {
     }
   })
 
-  test('en son düzenlenen kalır, ad ayrı değerlendirilir', () => {
-    const merge = (mine: Partial<Version>, theirs: Partial<Version>) =>
-      mergeBackup(
-        backup([poem('p')], [version('v1', 'p', null, mine)]),
-        backup([poem('p')], [version('v1', 'p', null, theirs)]),
-      ).versions[0]
-    expect(merge({}, rank(3, 5))).toMatchObject(rank(3, 5))
-    expect(merge(rank(1, 5), {})).toMatchObject(rank(1, 5))
-    expect(merge(rank(1, 5), rank(3, 6))).toMatchObject(rank(3, 6))
-    expect(merge(rank(1, 7), rank(3, 6))).toMatchObject(rank(1, 7))
-    expect(merge({ ...rank(1, 5), name: 'yeni', nameUpdatedAt: 30 }, rank(3, 6))).toMatchObject({ ...rank(3, 6), name: 'yeni' })
-    expect(merge(rank(1, 7), { ...rank(3, 6), name: 'yeni', nameUpdatedAt: 30 })).toMatchObject({ ...rank(1, 7), name: 'yeni' })
-  })
-
-  test('sırası da adı da değişmeyen kayıt aynı nesnedir', () => {
-    const mine = version('v1', 'p', null, rank(1, 5))
-    const merged = mergeBackup(backup([poem('p')], [mine]), backup([poem('p')], [version('v1', 'p', null, rank(1, 5))]))
-    expect(merged.versions[0]).toBe(mine)
-  })
 })
 
-describe('birleştirme', () => {
-  test('tek tarafta olan satırlar kalır ve eklenenler sayılır', () => {
-    const local = backup([poem('p'), poem('boş')], [version('v1', 'p', null), version('yerel', 'p', 'v1')])
-    const incoming = backup(
-      [poem('p'), poem('q')],
-      [version('v1', 'p', null), version('gelen', 'p', 'v1'), version('w', 'q', null)],
+describe('yeni şiir olarak yükleme', () => {
+  const titles = (incoming: string[], taken: string[]) => {
+    const file = backup(incoming.map((title, i) => poem(`p${i}`, { title })), incoming.map((_, i) => version(`v${i}`, `p${i}`, null)))
+    const { poems, renamed } = copiesOf(file, taken)
+    return [poems.map(({ title }) => title), renamed]
+  }
+
+  test('kimlikler yenidir, ağaç ve gerisi aynı kalır, girdi değişmez', () => {
+    // A poem and a version may have the same id.
+    const file = backup(
+      [poem('p'), poem('v1')],
+      [version('v1', 'p', null), version('v2', 'p', 'v1', { rank: { position: 1, updatedAt: 5 } }), version('v3', 'v1', null)],
     )
-    const merged = mergeBackup(local, incoming)
-    expect(merged.poems.map((p) => p.id)).toEqual(['p', 'boş', 'q'])
-    expect(merged.versions.map((v) => v.id)).toEqual(['v1', 'yerel', 'gelen', 'w'])
-    expect(merged).toMatchObject({ addedPoems: 1, addedVersions: 2 })
+    const before = structuredClone(file)
+    const { poems, versions, renamed } = copiesOf(file, [])
+    expect(file).toEqual(before)
+    expect(renamed).toBe(0)
+    const old = ['p', 'v1', 'v2', 'v3']
+    const fresh = [...poems, ...versions].map(({ id }) => id)
+    expect(new Set(fresh).size).toBe(5)
+    expect(fresh.some((id) => old.includes(id))).toBe(false)
+    expect(poems).toEqual([{ ...file.poems[0], id: poems[0]!.id }, { ...file.poems[1], id: poems[1]!.id }])
+    const [v1, v2, v3] = versions
+    expect(v1).toEqual({ ...file.versions[0], id: v1!.id, poemId: poems[0]!.id })
+    expect(v2).toEqual({ ...file.versions[1], id: v2!.id, poemId: poems[0]!.id, parentId: v1!.id })
+    expect(v3).toEqual({ ...file.versions[2], id: v3!.id, poemId: poems[1]!.id })
   })
 
-  test.each([
-    ['gelen daha yeni', 30, 'gelen'],
-    ['yerel daha yeni', 5, 'yerel'],
-    ['eşitse yerel', 20, 'yerel'],
-  ])('ad ve başlık, %s: en son değiştirilen kalır, gerisi yereldeki kalır', (_ad, at, winner) => {
-    const local = backup(
-      [poem('p', { title: 'yerel', titleUpdatedAt: 20 })],
-      [version('v1', 'p', null), version('v2', 'p', 'v1', { name: 'yerel', text: 'yerel metin' })],
-    )
-    // Same ids, but everything about v2 differs: it even sits under another poem.
-    const incoming = backup(
-      [poem('p', { title: 'gelen', titleUpdatedAt: at, createdAt: 99 }), poem('q')],
-      [
-        version('v1', 'p', null),
-        version('q1', 'q', null),
-        version('v2', 'q', 'q1', { name: 'gelen', nameUpdatedAt: at, text: 'gelen metin', createdAt: 99 }),
-      ],
-    )
-
-    const merged = mergeBackup(local, incoming)
-
-    expect(merged.poems[0]).toEqual({ ...local.poems[0], title: winner, titleUpdatedAt: Math.max(20, at) })
-    expect(merged.versions[1]).toEqual({ ...local.versions[1], name: winner, nameUpdatedAt: Math.max(20, at) })
+  test('aynı isme sayı eklenir', () => {
+    expect(titles(['Yağmur', 'Kar'], ['Yağmur'])).toEqual([['Yağmur (1)', 'Kar'], 1])
+    expect(titles(['Yağmur'], ['Yağmur', 'Yağmur (1)'])).toEqual([['Yağmur (2)'], 1])
+    expect(titles(['Yağmur '], ['Yağmur'])).toEqual([['Yağmur (1)'], 1])
+    expect(titles(['Kar'], [])).toEqual([['Kar'], 0])
   })
 
-  test('girdiler değişmez', () => {
-    const local = backup([poem('p')], [version('v1', 'p', null)])
-    const incoming = backup(
-      [poem('p', { title: 'yeni', titleUpdatedAt: 30 })],
-      [version('v1', 'p', null, { name: 'yeni', nameUpdatedAt: 30 })],
-    )
-    const copies = structuredClone([local, incoming])
-    mergeBackup(local, incoming)
-    expect([local, incoming]).toEqual(copies)
-  })
-
-  const local = () => backup([poem('p')], [version('v1', 'p', null), version('v2', 'p', 'v1')])
-
-  test.each([
-    [
-      'gelen versiyonun üstü yerelde başka şiirde',
-      backup([poem('q')], [version('q1', 'q', null), version('v2', 'q', 'q1'), version('q3', 'q', 'v2')]),
-    ],
-    ['aynı şiirde ikinci kök', backup([poem('p')], [version('başka', 'p', null)])],
-    ['gelen şiire versiyon kalmıyor', backup([poem('q')], [version('v2', 'q', null)])],
-  ])('yerel veriyle çelişen yedek reddedilir: %s', (_ad, incoming) => {
-    // The file is fine by itself; only the local rows contradict it.
-    expect(parseBackup(JSON.stringify(incoming))).toEqual(incoming)
-    expect(() => mergeBackup(local(), incoming)).toThrow(BackupError)
-    expect(() => mergeBackup(local(), incoming)).toThrow(BROKEN)
+  test('dosyanın içindeki aynı isimler ve adsızlar da ayrılır', () => {
+    expect(titles(['Kar', 'Kar', 'Kar'], [])).toEqual([['Kar', 'Kar (1)', 'Kar (2)'], 2])
+    expect(titles(['', ''], [])).toEqual([['', 'Adsız şiir (1)'], 1])
+    expect(titles([''], [''])).toEqual([['Adsız şiir (1)'], 1])
   })
 })
 
@@ -283,15 +241,25 @@ describe('depo', () => {
   /** Moves everything on `from` to `to` the way the user does: through the file. */
   async function send(from: Repo, to: Repo) {
     now++
-    return to.importData(parseBackup(JSON.stringify(await from.exportData())))
+    return to.importData(parseBackup(JSON.stringify(await everything(from))))
   }
 
   const state = async (repo: Repo, poemId: string) => (await repo.getPoem(poemId))!
 
+  const everything = async (repo: Repo) => repo.exportData((await repo.listPoems()).map(({ poem }) => poem.id))
+  const since = async (repo: Repo) => [...(await repo.versionsNotBackedUp()).values()].reduce((a, b) => a + b, 0)
+  const byTitle = async (repo: Repo, title: string) =>
+    state(repo, (await repo.listPoems()).find(({ poem }) => poem.title === title)!.poem.id)
+  /** Name, parent's name and text of every version. */
+  const shape = ({ versions }: { versions: Version[] }) =>
+    versions
+      .map((v) => [v.name, versions.find(({ id }) => id === v.parentId)?.name ?? null, v.text])
+      .sort((x, y) => (x[0]! < y[0]! ? -1 : 1))
+
   const snapshot = async (repo: Repo) => ({
     list: await repo.listPoems(),
-    data: await repo.exportData(),
-    since: await repo.versionsSinceBackup(),
+    data: await everything(repo),
+    since: await since(repo),
   })
 
   test('dışa aktarmaya versiyonu olmayan şiirler girmez', async () => {
@@ -299,7 +267,7 @@ describe('depo', () => {
     const empty = await a.createPoem('Boş')
     await a.saveDraft(empty.id, null, 'yarım')
     now++
-    const data = await a.exportData()
+    const data = await a.exportData([p.id, empty.id, 'yok'])
     expect(data).toMatchObject({ app: 'poemtrace', schema: 1, exportedAt: now })
     expect(data.poems).toEqual([p])
     expect(data.versions).toHaveLength(2)
@@ -307,127 +275,62 @@ describe('depo', () => {
     expect(Object.keys(data).sort()).toEqual(['app', 'exportedAt', 'poems', 'schema', 'versions'])
   })
 
+  test('dosyaya yalnızca seçilen şiirler girer', async () => {
+    const { p } = await seed(a)
+    const kar = await a.createPoem('Kar')
+    const k = await take(a, kar.id, null, 'ilk', 'kar')
+    expect(await a.exportData([kar.id])).toMatchObject({ poems: [kar], versions: [k] })
+    expect((await a.exportData([p.id])).versions).toHaveLength(2)
+    expect(await a.exportData([])).toMatchObject({ poems: [], versions: [] })
+  })
+
   test('yedek boş cihaza yüklenince ağaç aynen kurulur', async () => {
     const { p, ana, k1 } = await seed(a)
-    await take(a, p.id, ana, 'yan dal', 'üç')
+    const side = await take(a, p.id, ana, 'yan dal', 'üç')
+    await a.orderBranches([[side.id, k1.id]])
     await a.setCurrent(p.id, k1.id)
 
-    expect(await send(a, b)).toEqual({ addedPoems: 1, addedVersions: 3 })
+    expect(await send(a, b)).toEqual({ poems: 1, versions: 3, renamed: 0 })
 
-    const source = await state(a, p.id)
-    const target = await state(b, p.id)
-    expect(target.poem).toEqual(source.poem)
-    expect(target.versions).toEqual(source.versions)
+    const target = await byTitle(b, 'Yağmur')
+    expect(shape(target)).toEqual(shape(await state(a, p.id)))
+    expect(target.versions.find((v) => v.name === 'yan dal')!.rank!.position).toBe(0)
     // No position travels in the file: the newest version is shown.
     expect(target).toMatchObject({ drafts: [], text: 'üç' })
   })
 
-  test('aynı yedek ikinci kez hiçbir şey eklemez', async () => {
-    await seed(a)
-    now++
-    const data = await a.exportData()
-    await b.importData(data)
-    const before = await snapshot(b)
-    expect(await b.importData(data)).toEqual({ addedPoems: 0, addedVersions: 0 })
-    expect(await snapshot(b)).toEqual(before)
-  })
-
-  test('iki cihazda aynı versiyondan devam iki dal olur', async () => {
+  test('aynı isimli şiir ayrı bir şiir olarak gelir, eldekine dokunulmaz', async () => {
     const { p, k1 } = await seed(a)
-    await send(a, b)
-    await take(a, p.id, k1, 'telefon', 'telefonda')
-    await take(b, p.id, k1, 'bilgisayar', 'bilgisayarda')
-
-    expect(await send(b, a)).toEqual({ addedPoems: 0, addedVersions: 1 })
-
-    const children = (await state(a, p.id)).versions.filter((v) => v.parentId === k1.id)
-    expect(children.sort((x, y) => x.createdAt - y.createdAt).map((v) => v.name)).toEqual(['telefon', 'bilgisayar'])
-  })
-
-  test('yükleme yerel versiyonu, taslağı ve konumu korur', async () => {
-    const { p, ana, k1 } = await seed(a)
-    await send(a, b)
-    await take(b, p.id, k1, 'gelen', 'başka yerden')
-    const mine = await take(a, p.id, ana, 'yerel', 'yerel metin')
-    await a.setCurrent(p.id, ana.id)
-    await a.saveDraft(p.id, ana.id, 'yerel taslak')
-    const draftOnly = await a.createPoem('Yalnız taslak')
-    await a.saveDraft(draftOnly.id, null, 'daha ilk hali')
+    now++
+    const data = await everything(a)
+    await take(a, p.id, k1, 'sonradan', 'dört')
+    await a.saveDraft(p.id, k1.id, 'yarım')
+    await a.setCurrent(p.id, k1.id)
     const before = await state(a, p.id)
-    const draftBefore = await state(a, draftOnly.id)
 
-    await send(b, a)
+    expect(await a.importData(data)).toEqual({ poems: 1, versions: 2, renamed: 1 })
+    expect(await a.importData(data)).toEqual({ poems: 1, versions: 2, renamed: 1 })
 
-    const after = await state(a, p.id)
-    expect(after).toMatchObject({ text: 'yerel taslak', currentVersionId: ana.id, drafts: before.drafts })
-    expect(after.versions).toHaveLength(4)
-    expect(after.versions).toEqual(expect.arrayContaining([...before.versions, mine]))
-    expect(await state(a, draftOnly.id)).toEqual(draftBefore)
+    expect(await state(a, p.id)).toEqual(before)
+    expect((await a.listPoems()).map(({ poem }) => poem.title).sort()).toEqual(['Yağmur', 'Yağmur (1)', 'Yağmur (2)'])
+    expect(shape(await byTitle(a, 'Yağmur (2)'))).toEqual([['ana', null, 'bir'], ['k1', 'ana', 'iki']])
   })
 
-  test('konum kaydı olmayan yerel şiirde yükleme görünen versiyonu ve taslağı değiştirmez', async () => {
-    const { p, k1 } = await seed(a)
-    await send(a, b)
-    await b.saveDraft(p.id, k1.id, 'bilgisayarda yarım')
-    await take(a, p.id, k1, 'daha yeni', 'üç')
-
-    await send(a, b)
-
-    expect(await state(b, p.id)).toMatchObject({ currentVersionId: k1.id, text: 'bilgisayarda yarım' })
-  })
-
-  test('yüklemede daha yeni adlar alınır, daha eskiler alınmaz', async () => {
-    const { p, ana, k1 } = await seed(a)
-    await send(a, b)
-    now++
-    await a.renameVersion(ana.id, 'eski ad')
-    now++
-    await b.renameVersion(ana.id, 'yeni ad')
-    await b.renamePoem(p.id, 'yeni başlık')
-    now++
-    await a.renameVersion(k1.id, 'burada kalacak')
-
-    await send(b, a)
-
-    const s = await state(a, p.id)
-    expect(s.poem.title).toBe('yeni başlık')
-    expect(s.versions.find((v) => v.id === ana.id)!.name).toBe('yeni ad')
-    expect(s.versions.find((v) => v.id === k1.id)!.name).toBe('burada kalacak')
-  })
-
-  test('silinen ama yedekte duran şiir yüklemeyle geri gelir', async () => {
+  test('silinen şiir yedekten kendi adıyla geri gelir', async () => {
     const { p } = await seed(a)
     now++
-    const data = await a.exportData()
+    const data = await everything(a)
     await a.deletePoem(p.id)
-    expect(await a.importData(data)).toEqual({ addedPoems: 1, addedVersions: 2 })
-    expect((await state(a, p.id)).versions).toHaveLength(2)
-  })
-
-  test('çelişen yedek hiçbir şeyi değiştirmez', async () => {
-    const { p, ana } = await seed(a)
-    const before = await snapshot(a)
-    // Alone this is a fine file, but it gives an existing poem a second root, besides a new poem.
-    const data = backup(
-      [poem(p.id, { title: 'gelen', titleUpdatedAt: 9999 }), poem('q')],
-      [version('başka', p.id, null), version('w', 'q', null), version(ana.id, p.id, 'başka')],
-    )
-    await expect(a.importData(data)).rejects.toThrow(BROKEN)
-    expect(await snapshot(a)).toEqual(before)
+    expect(await a.importData(data)).toEqual({ poems: 1, versions: 2, renamed: 0 })
+    expect((await byTitle(a, 'Yağmur')).versions).toHaveLength(2)
   })
 
   test('yazma yarıda kalırsa hiçbir şey yüklenmez', async () => {
-    const { p, ana, k1 } = await seed(a)
-    await send(a, b)
-    now++
-    await b.renamePoem(p.id, 'gelen başlık')
-    await take(b, p.id, k1, 'gelen', 'üç')
+    await seed(a)
     await seed(b)
     now++
-    const data = await b.exportData()
-    await take(a, p.id, ana, 'yerel', 'dört')
+    const data = await everything(b)
     const before = await snapshot(a)
-
     const put = IDBObjectStore.prototype.put
     // The list of imported ids is written last, after every poem and version.
     vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value, key) {
@@ -451,61 +354,62 @@ describe('depo', () => {
     expect(await withDrafts()).toBe(2)
   })
 
-  test('yedekten sonra alınan versiyonlar sayılır, yüklenenler sayılmaz', async () => {
-    expect(await a.versionsSinceBackup()).toBe(0)
+  test('yedeği olmayan versiyonlar şiir şiir sayılır, yüklenenler sayılmaz', async () => {
+    expect(await a.versionsNotBackedUp()).toEqual(new Map())
     const { p, k1 } = await seed(a)
-    expect(await a.versionsSinceBackup()).toBe(2)
+    const kar = await a.createPoem('Kar')
+    await take(a, kar.id, null, 'ilk', 'kar')
+    expect(await a.versionsNotBackedUp()).toEqual(new Map([[p.id, 2], [kar.id, 1]]))
 
     now++
-    await a.markBackedUp((await a.exportData()).exportedAt)
-    expect(await a.versionsSinceBackup()).toBe(0)
+    await a.markBackedUp((await a.exportData([p.id])).exportedAt, [p.id])
+    expect(await a.versionsNotBackedUp()).toEqual(new Map([[kar.id, 1]]))
+    await take(a, p.id, k1, 'yeni', 'üç')
+    now++
+    await a.markBackedUp((await a.exportData([kar.id])).exportedAt, [kar.id])
+    expect(await a.versionsNotBackedUp()).toEqual(new Map([[p.id, 1]]))
 
-    await send(a, b)
-    await take(b, p.id, k1, 'gelen 1', 'g1')
     await seed(b)
-    const k2 = await take(a, p.id, k1, 'yerel 1', 'y1')
-    await take(a, p.id, k2, 'yerel 2', 'y2')
     await send(b, a)
-    expect(await a.versionsSinceBackup()).toBe(2)
-
-    // A second load must not forget what the first one brought.
-    await take(b, p.id, k1, 'gelen 2', 'g2')
     await send(b, a)
-    expect(await a.versionsSinceBackup()).toBe(2)
-
-    now++
-    await a.markBackedUp((await a.exportData()).exportedAt)
-    expect(await a.versionsSinceBackup()).toBe(0)
+    expect(await a.versionsNotBackedUp()).toEqual(new Map([[p.id, 1]]))
+    const copy = await byTitle(a, 'Yağmur (1)')
+    await take(a, copy.poem.id, copy.versions[0]!, 'kopyada', 'beş')
+    expect(await a.versionsNotBackedUp()).toEqual(new Map([[p.id, 1], [copy.poem.id, 1]]))
   })
 
-  test('yeni yedek, yüklenen kimlikleri temizler', async () => {
-    await seed(a)
-    await send(a, b)
-    expect(await b.versionsSinceBackup()).toBe(0)
-    // A backup time older than the imported versions shows whether they are still left out.
-    await b.markBackedUp(0)
-    expect(await b.versionsSinceBackup()).toBe(2)
+  test('önceki sürümde alınan yedek bütün şiirler için sayılır', async () => {
+    const name = `test-${crypto.randomUUID()}`
+    const repo = await openRepo(name)
+    const { p, k1 } = await seed(repo)
+    now++
+    const db = await openDB(name)
+    await db.put('meta', now, 'lastBackupAt')
+    db.close()
+    expect(await since(repo)).toBe(0)
+    await take(repo, p.id, k1, 'yeni', 'üç')
+    expect(await since(repo)).toBe(1)
   })
 
   test('yedekle aynı milisaniyede alınan versiyon yedeklenmiş sayılmaz', async () => {
     const { p, k1 } = await seed(a)
     now++
-    const data = await a.exportData()
+    const data = await everything(a)
     await a.takeVersion({ poemId: p.id, parentId: k1.id, name: 'aynı an', text: 'üç' })
-    await a.markBackedUp(data.exportedAt)
-    expect(await a.versionsSinceBackup()).toBe(1)
+    await a.markBackedUp(data.exportedAt, [p.id])
+    expect(await since(a)).toBe(1)
   })
 
   test('yedek alınırken alınan versiyon dosyada yoksa yedeklenmiş sayılmaz', async () => {
     const { p, k1 } = await seed(a)
     now++
-    const exporting = a.exportData()
+    const exporting = a.exportData([p.id])
     const taking = a.takeVersion({ poemId: p.id, parentId: k1.id, name: 'arada', text: 'üç' })
     const data = await exporting
     now++
     await taking
     expect(data.versions).toHaveLength(2)
-    await a.markBackedUp(data.exportedAt)
-    expect(await a.versionsSinceBackup()).toBe(1)
+    await a.markBackedUp(data.exportedAt, [p.id])
+    expect(await since(a)).toBe(1)
   })
 })

@@ -4,6 +4,7 @@ import { href, parseRoute, type Route } from '../../src/ui/router'
 test.each<[string, Route]>([
   ['', { screen: 'list' }],
   ['#/', { screen: 'list' }],
+  ['#/yedek', { screen: 'backup' }],
   ['#/siir/a', { screen: 'poem', poemId: 'a' }],
   ['#/siir/a/agac', { screen: 'tree', poemId: 'a' }],
   ['#/siir/a/agac/v/uygula', { screen: 'carry', poemId: 'a', versionId: 'v' }],
