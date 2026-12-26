@@ -4,6 +4,7 @@
 
 - **Versiyon al** dediğinde şiirin o anki hali bir isimle saklanır. Saklanan metin bir daha değişmez.
 - Eski bir versiyona dönüp (**Buradan devam et**) yeni versiyon alırsan ağaçta yeni bir dal açılır.
+- Bir versiyonda yaptığın değişikliği **Başka versiyonlara da uygula** ile öbür dallara taşıyabilirsin. Seçtiklerinin yeni versiyonları birlikte alınır, eskileri değişmez.
 - İnternetsiz çalışır. Hesap açmak gerekmez, şiirlerin hiçbir yere gönderilmez, yalnızca kullandığın cihazda durur.
 - Her cihazın kendi ayrı kopyası vardır. Bilgisayarda açtığında telefondaki şiirler görünmez; görmek için telefonda aldığın yedeği orada yüklemen gerekir.
 

@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import type { Repo } from '../storage/repo'
 import { createAutosave, type Autosave } from './autosave'
+import { CarryView } from './CarryView'
 import { Editor } from './Editor'
 import { PoemList } from './PoemList'
 import { href, useRoute, type Route } from './router'
@@ -47,5 +48,7 @@ function screen(route: Route, props: { repo: Repo; autosave: Autosave }) {
       return <TreeView key={key} {...props} poemId={route.poemId} />
     case 'version':
       return <VersionPreview key={key} {...props} poemId={route.poemId} versionId={route.versionId} />
+    case 'carry':
+      return <CarryView key={key} {...props} poemId={route.poemId} versionId={route.versionId} />
   }
 }

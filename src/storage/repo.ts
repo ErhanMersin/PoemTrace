@@ -27,6 +27,11 @@ export interface Repo {
   getPoem(id: string): Promise<PoemState | undefined>
   saveDraft(poemId: string, baseVersionId: string | null, text: string): Promise<void>
   takeVersion(input: { poemId: string; parentId: string | null; name: string; text: string }): Promise<Version>
+  /**
+   * Makes a version under each parent, all of them or none. Drafts and the current version stay as
+   * they are.
+   */
+  takeVersions(poemId: string, inputs: { parentId: string; name: string; text: string }[]): Promise<Version[]>
   renameVersion(id: string, name: string): Promise<void>
   setCurrent(poemId: string, versionId: string): Promise<void>
   /** Poems without versions are left out. */
@@ -250,6 +255,38 @@ export async function openRepo(dbName = 'poemtrace'): Promise<Repo> {
         await tx.objectStore('drafts').delete(draftKey(poemId, parentId))
         await tx.objectStore('positions').put({ poemId, currentVersionId: version.id })
         return version
+      }),
+
+    takeVersions: (poemId, inputs) =>
+      transact(db, ['poems', 'versions', 'positions'], 'readwrite', async (tx) => {
+        const versions = tx.objectStore('versions')
+        const positions = tx.objectStore('positions')
+        if (!(await tx.objectStore('poems').get(poemId))) throw new Error('Şiir bulunamadı')
+        const before = await versions.index('poemId').getAll(poemId)
+
+        const now = Date.now()
+        const made: Version[] = []
+        for (const { parentId, name, text } of inputs) {
+          const parent = before.find((v) => v.id === parentId)
+          if (!parent) throw new Error('Versiyon bulunamadı')
+          if (text === parent.text) throw new Error('Metin değişmedi')
+          const version: Version = {
+            id: crypto.randomUUID(),
+            poemId,
+            parentId,
+            name: versionName(name),
+            nameUpdatedAt: now,
+            text,
+            createdAt: now,
+          }
+          await versions.add(version)
+          made.push(version)
+        }
+
+        // Without a position the newest version is shown, which would now be one of these.
+        const shown = newest(before)
+        if (shown && !(await positions.get(poemId))) await positions.add({ poemId, currentVersionId: shown.id })
+        return made
       }),
 
     renameVersion: (id, name) =>

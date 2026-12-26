@@ -6,12 +6,13 @@ export type Route =
   | { screen: 'poem'; poemId: string }
   | { screen: 'tree'; poemId: string }
   | { screen: 'version'; poemId: string; versionId: string }
+  | { screen: 'carry'; poemId: string; versionId: string }
 
 /** Unknown addresses are the list. */
 export function parseRoute(hash: string): Route {
-  const [, poemId, tree, versionId] = /^#\/siir\/([^/]+)(\/agac(?:\/([^/]+))?)?$/.exec(hash) ?? []
+  const [, poemId, tree, versionId, carry] = /^#\/siir\/([^/]+)(\/agac(?:\/([^/]+)(\/uygula)?)?)?$/.exec(hash) ?? []
   if (!poemId) return { screen: 'list' }
-  if (versionId) return { screen: 'version', poemId, versionId }
+  if (versionId) return { screen: carry ? 'carry' : 'version', poemId, versionId }
   return { screen: tree ? 'tree' : 'poem', poemId }
 }
 
@@ -25,6 +26,8 @@ export function href(route: Route): string {
       return `#/siir/${route.poemId}/agac`
     case 'version':
       return `#/siir/${route.poemId}/agac/${route.versionId}`
+    case 'carry':
+      return `#/siir/${route.poemId}/agac/${route.versionId}/uygula`
   }
 }
 

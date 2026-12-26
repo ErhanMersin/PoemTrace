@@ -20,6 +20,8 @@ export interface Autosave {
     name: string
     readText: () => string
   }): Promise<Version>
+  /** Makes a version under each of several, after the saves before it. All of them or none. */
+  takeVersions: Repo['takeVersions']
   /**
    * Makes a version the current one, after the saves before it. False, with nothing changed, if it
    * is no longer `wanted` by then.
@@ -194,6 +196,12 @@ export function createAutosave(
         const parentText = keyOf({ poemId, field: 'text', baseVersionId: parentId })
         await forget((save) => keyOf(save) === parentText)
         return version
+      }),
+
+    takeVersions: (poemId, inputs) =>
+      inOrder(async () => {
+        await storeUnsaved()
+        return repo.takeVersions(poemId, inputs)
       }),
 
     switchTo: (poemId, versionId, wanted) =>

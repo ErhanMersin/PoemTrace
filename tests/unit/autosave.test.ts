@@ -120,6 +120,21 @@ async function twoVersions() {
   return { ...context, first, second }
 }
 
+test('birkaç versiyon birden, bekleyen kayıtlardan sonra alınır ve taslağa dokunmaz', async () => {
+  const { repo, poemId, autosave, first, second } = await twoVersions()
+  autosave.saveText(poemId, second.id, 'abc')
+  await autosave.takeVersions(poemId, [
+    { parentId: first.id, name: 'x', text: 'A' },
+    { parentId: second.id, name: 'y', text: 'Ab' },
+  ])
+  expect(await repo.getPoem(poemId)).toMatchObject({
+    currentVersionId: second.id,
+    text: 'abc',
+    drafts: [{ baseVersionId: second.id, text: 'abc' }],
+    versions: expect.objectContaining({ length: 4 }),
+  })
+})
+
 test('versiyona geçiş önceki kayıtları bekler, sonraki ekran da geçişi', async () => {
   const { repo, poemId, autosave, first, second } = await twoVersions()
   const setCurrent = repo.setCurrent

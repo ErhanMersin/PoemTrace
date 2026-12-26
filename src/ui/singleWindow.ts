@@ -111,6 +111,7 @@ const ACCESS: Record<keyof Repo, 'read' | 'write'> = {
   getPoem: 'read',
   saveDraft: 'write',
   takeVersion: 'write',
+  takeVersions: 'write',
   renameVersion: 'write',
   setCurrent: 'write',
   exportData: 'read',

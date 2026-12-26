@@ -246,6 +246,55 @@ describe('versiyon alma', () => {
   })
 })
 
+describe('birkaç versiyon birden', () => {
+  test('her biri kendi üstünün altına girer; konum ve taslaklar değişmez', async () => {
+    const { p, ana, k1 } = await seed()
+    await repo.saveDraft(p.id, ana.id, 'x')
+    await repo.saveDraft(p.id, k1.id, 'y')
+    const before = await state(p.id)
+    tick()
+    const made = await repo.takeVersions(p.id, [
+      { parentId: ana.id, name: ' Ana hal · c ', text: 'bir c' },
+      { parentId: k1.id, name: '1. kıta · c', text: 'iki c' },
+    ])
+    expect(made).toMatchObject([
+      { poemId: p.id, parentId: ana.id, name: 'Ana hal · c', text: 'bir c', createdAt: now, nameUpdatedAt: now },
+      { poemId: p.id, parentId: k1.id, name: '1. kıta · c', text: 'iki c', createdAt: now, nameUpdatedAt: now },
+    ])
+    const after = await state(p.id)
+    expect(after.versions).toHaveLength(4)
+    expect(after.versions).toEqual(expect.arrayContaining([...before.versions, ...made]))
+    expect({ ...after, versions: [] }).toEqual({ ...before, versions: [] })
+  })
+
+  test('biri alınamazsa hiçbiri alınmaz', async () => {
+    const { p, ana, k1 } = await seed()
+    const other = await seed()
+    const before = await state(p.id)
+    const good = { parentId: ana.id, name: 'iyi', text: 'yeni' }
+    for (const [bad, message] of [
+      [{ parentId: k1.id, name: 'n', text: 'iki' }, 'Metin değişmedi'],
+      [{ parentId: k1.id, name: '  ', text: 'z' }, 'Versiyon adı boş olamaz'],
+      [{ parentId: other.k1.id, name: 'n', text: 'z' }, 'Versiyon bulunamadı'],
+    ] as const) {
+      await expect(repo.takeVersions(p.id, [good, bad])).rejects.toThrow(message)
+      expect(await state(p.id)).toEqual(before)
+    }
+    await expect(repo.takeVersions('yok', [good])).rejects.toThrow('Şiir bulunamadı')
+  })
+
+  test('konumu kayıtlı olmayan şiirde görünen versiyon değişmez', async () => {
+    const { p, k1 } = await seed()
+    const data = await repo.exportData()
+    const other = await openRepo(`test-${crypto.randomUUID()}`)
+    await other.importData(data)
+    expect((await other.getPoem(p.id))!.currentVersionId).toBe(k1.id)
+    tick()
+    await other.takeVersions(p.id, [{ parentId: k1.id, name: 'n', text: 'z' }])
+    expect((await other.getPoem(p.id))!.currentVersionId).toBe(k1.id)
+  })
+})
+
 describe('taslak ve konum', () => {
   test('her versiyonun taslağı ayrıdır', async () => {
     const { p, ana, k1 } = await seed()
