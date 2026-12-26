@@ -17,6 +17,9 @@
     "preact": "^11.3.0"
   },
   "devDependencies": {
+    "@fontsource-variable/alegreya": "^6.0.0",
+    "@fontsource/alegreya-sans": "^6.0.0",
+    "@playwright/test": "^1.66.1",
     "@preact/preset-vite": "^2.10.6",
     "fake-indexeddb": "^6.2.9",
     "typescript": "^7.1.2",

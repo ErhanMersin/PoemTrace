@@ -1,0 +1,418 @@
+/*
+ * Fonts are bundled, latin and latin-ext only: ğ ş İ are in latin-ext, ı ö ü ç in latin.
+ * The packages' own stylesheets would also ship Greek, Cyrillic and Vietnamese.
+ */
+@font-face {
+  font-family: Alegreya;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('@fontsource-variable/alegreya/files/alegreya-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB,
+    U+20AD-20C0, U+2113;
+}
+@font-face {
+  font-family: Alegreya;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('@fontsource-variable/alegreya/files/alegreya-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122,
+    U+2191, U+2193, U+2212, U+2215;
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-weight: 500;
+  font-display: swap;
+  src: url('@fontsource/alegreya-sans/files/alegreya-sans-latin-ext-500-normal.woff2') format('woff2');
+  unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB,
+    U+20AD-20C0, U+2113;
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-weight: 500;
+  font-display: swap;
+  src: url('@fontsource/alegreya-sans/files/alegreya-sans-latin-500-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122,
+    U+2191, U+2193, U+2212, U+2215;
+}
+
+/* Ink on cool paper by day, the same ink as the night around the page after dark. */
+:root {
+  color-scheme: light dark;
+
+  --page: #f1f4f5;
+  --surface: #ffffff;
+  --ink: #1a2533;
+  --ink-soft: #536170;
+  --line: #c8d2da;
+  --accent: #1f4f96;
+  --on-accent: #ffffff;
+  --draft: #8a5000;
+  --danger: #a32638;
+  --backdrop: rgb(26 37 51 / 45%);
+
+  --font-poem: Alegreya, Georgia, serif;
+  --font-ui: 'Alegreya Sans', system-ui, sans-serif;
+  --size-poem: 1.3125rem;
+  --size-title: 1.75rem;
+  --size-ui: 1.0625rem;
+  --size-small: 1rem;
+  --leading-poem: 1.5;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1.25rem;
+  --space-5: 2rem;
+  --target: 2.75rem;
+  --radius: 0.375rem;
+  --column: 38rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #17202c;
+    --surface: #212d3c;
+    --ink: #e4e8ea;
+    --ink-soft: #a3b1bf;
+    --line: #3a495a;
+    --accent: #9dc0f0;
+    --on-accent: #14202f;
+    --draft: #e5b567;
+    --danger: #f4a3a9;
+    --backdrop: rgb(6 10 16 / 65%);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 500 var(--size-ui) / 1.4 var(--font-ui);
+  -webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+/* Exactly the visible height, so the top bar stays put when the on-screen keyboard opens. */
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.screen {
+  flex: 1;
+  width: 100%;
+  max-width: var(--column);
+  min-height: 0;
+  margin: 0 auto;
+}
+
+.top-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+}
+
+/* Buttons */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--target);
+  min-height: var(--target);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.button.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.button.quiet {
+  padding: 0 var(--space-3);
+  border-color: transparent;
+  color: var(--ink-soft);
+}
+
+/* Lines its text up with the edge of the poem. */
+.top-bar .button.quiet {
+  margin-left: calc(-1 * var(--space-3));
+}
+
+.button:disabled,
+.button[aria-disabled='true'] {
+  border-color: var(--line);
+  background: none;
+  color: var(--ink-soft);
+  cursor: default;
+}
+
+/* A version is a dot, unfinished text over it a ring. */
+
+.node {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--ink-soft);
+  font-size: var(--size-small);
+}
+
+.node::before {
+  content: '';
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+}
+
+.node[data-state='saved']::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.node[data-state='draft']::before {
+  border-color: var(--draft);
+}
+
+/* Messages */
+
+.failure,
+.save-warning {
+  color: var(--danger);
+}
+
+.save-warning {
+  flex: none;
+  padding: var(--space-3) var(--space-4);
+  background: var(--danger);
+  color: var(--page);
+  text-align: center;
+}
+
+.load-failed {
+  max-width: var(--column);
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4);
+}
+
+.load-failed h1,
+.poem-list h1 {
+  font: 700 var(--size-title) / 1.2 var(--font-poem);
+}
+
+.load-failed p {
+  margin-top: var(--space-3);
+}
+
+/* Poem list */
+
+.poem-list {
+  overflow-y: auto;
+}
+
+.poem-list > .failure,
+.poem-list .empty {
+  padding: var(--space-3) var(--space-4);
+}
+
+.poem-list .empty {
+  color: var(--ink-soft);
+}
+
+.poem-list ul {
+  padding: var(--space-3) var(--space-4) var(--space-5);
+  list-style: none;
+}
+
+.poem-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-top: 1px solid var(--line);
+}
+
+.poem-list li a {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-3) 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.poem-list li .button {
+  margin-right: calc(-1 * var(--space-3));
+}
+
+.poem-title {
+  display: block;
+  overflow-wrap: anywhere;
+  font: 500 var(--size-poem) / 1.3 var(--font-poem);
+}
+
+.poem-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  color: var(--ink-soft);
+  font-size: var(--size-small);
+}
+
+.poem-facts .node {
+  color: var(--draft);
+}
+
+/* Editor */
+
+.editor {
+  display: flex;
+  flex-direction: column;
+}
+
+.editor > .node {
+  flex: none;
+  padding: 0 var(--space-4);
+}
+
+.editor > .node span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title-field,
+.poem-field {
+  width: 100%;
+  margin: 0;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  /* A joined "fi" would hide the dot that tells i from ı. */
+  font-variant-ligatures: no-common-ligatures;
+}
+
+.title-field::placeholder,
+.poem-field::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
+.title-field {
+  flex: none;
+  height: 3.25rem;
+  font-family: var(--font-poem);
+  font-size: var(--size-title);
+  font-weight: 700;
+}
+
+.poem-field {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-5);
+  /* Where the poem scrolls under the title. */
+  border-top: 1px solid var(--line);
+  font-family: var(--font-poem);
+  font-size: var(--size-poem);
+  font-weight: 400;
+  line-height: var(--leading-poem);
+  overscroll-behavior: contain;
+  resize: none;
+}
+
+/* A margin line shows which field is being written in; a box would crowd the poem. */
+.title-field:focus-visible,
+.poem-field:focus-visible {
+  outline: none;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* Dialogs */
+
+.dialog {
+  width: min(24rem, 100vw - 2 * var(--space-4));
+  max-height: calc(100dvh - 2 * var(--space-2));
+  /* High up, clear of the on-screen keyboard. */
+  margin: min(12dvh, 6rem) auto auto;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.dialog::backdrop {
+  background: var(--backdrop);
+}
+
+.dialog h2 {
+  margin-bottom: var(--space-3);
+  overflow-wrap: anywhere;
+  font: 700 var(--size-poem) / 1.3 var(--font-poem);
+}
+
+.dialog input {
+  width: 100%;
+  min-height: var(--target);
+  margin-top: var(--space-1);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--ink-soft);
+  border-radius: var(--radius);
+  background: var(--page);
+  color: inherit;
+  font: inherit;
+}
+
+.dialog .failure {
+  margin-top: var(--space-3);
+}
+
+.dialog-buttons {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.dialog-buttons .button {
+  flex: 1;
+}
