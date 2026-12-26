@@ -168,11 +168,43 @@ test('geçince şiirin aynı yeri görünür', async ({ page }) => {
   expect(await field(page).evaluate((el) => el.scrollTop)).toBe(700)
 })
 
-test('çok dalda üç satır görünür, klavye açılınca yalnızca bulunulan satır', async ({ page }) => {
+test('parmağa hep aynı geniş alan kalır: dalsız şiirde de, küçültünce de', async ({ page }) => {
+  await open(page, [version('ana', null, 'Ana hal'), version('a', 'ana', 'Kısa'), version('b', 'a', 'Uzun')], 'a')
+  const box = (await strip(page).boundingBox())!
+  expect(box.height).toBeGreaterThan(160)
+  // The tree is in the middle of it, not at the top.
+  const { y } = await centreOf(page, 'Kısa')
+  expect(Math.abs(y - (box.y + box.height / 2))).toBeLessThan(8)
+
+  // Two fingers low in the room, away from the versions, make it larger and smaller too.
+  const x = box.x + box.width / 2
+  await pinch(page, x, box.y + box.height - 12, 60, 120)
+  expect((await centreOf(page, 'Kısa')).width).toBeCloseTo(96, 0)
+  expect((await centreOf(page, 'Kısa')).x).toBeCloseTo(x, 0)
+  expect((await strip(page).boundingBox())!.height).toBe(box.height)
+  await pinch(page, x, box.y + 12, 200, 20)
+  expect((await strip(page).boundingBox())!.height).toBe(box.height)
+
+  // A tap finds the nearest version where it now is; the empty room is none.
+  await pause(page)
+  await page.touchscreen.tap(x, box.y + box.height - 12)
+  await pause(page)
+  await expect(currentName(page)).toHaveText('Kısa')
+  const last = await centreOf(page, 'Uzun')
+  await page.touchscreen.tap(last.x + 20, last.y)
+  await expect(currentName(page)).toHaveText('Uzun')
+})
+
+test('tek versiyonda şerit yer kaplamaz', async ({ page }) => {
+  await open(page, [version('ana', null, 'Ana hal')], 'ana')
+  expect((await strip(page).boundingBox())!.height).toBe(44)
+})
+
+test('çok dalda en az üç satır görünür, klavye açılınca yalnızca bulunulan satır', async ({ page }) => {
   const branches = Array.from({ length: 12 }, (_, i) => version(`d${i}`, 'ana', `Dal ${i}`))
   await open(page, [version('ana', null, 'Ana hal'), ...branches], 'd7')
   const height = async () => (await strip(page).boundingBox())!.height
-  expect(await height()).toBe(132)
+  expect(await height()).toBeGreaterThan(160)
   await expect(node(page, 'Dal 7')).toBeInViewport({ ratio: 1 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   const small = await page
@@ -263,11 +295,11 @@ test('küçülünce çok dal sığar, yakına dokunmak yeter, sınırı aşmaz',
   const branches = Array.from({ length: 6 }, (_, i) => version(`d${i}`, 'ana', `Dal ${i}`))
   await open(page, [version('ana', null, 'Ana hal'), ...branches], 'ana')
   await expect(node(page, 'Dal 5')).not.toBeInViewport()
-  const { x, y } = (await strip(page).boundingBox())!
+  const { x, y, height } = (await strip(page).boundingBox())!
   await pinch(page, x + 180, y + 40, 200, 20)
   expect((await centreOf(page, 'Dal 0')).width).toBeCloseTo(48 * 0.4, 0)
   const box = (await strip(page).boundingBox())!
-  expect(box.height).toBeLessThan(132)
+  expect(box.height).toBe(height)
   await expect(node(page, 'Dal 5')).toBeInViewport({ ratio: 1 })
   await pause(page)
   const last = await centreOf(page, 'Dal 5')

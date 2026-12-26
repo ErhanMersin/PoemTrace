@@ -19,6 +19,7 @@ interface Props {
 /** The tree from left to right, with the current version in the middle. A tap goes to a version. */
 export function VersionStrip({ versions, currentId, isDraft, onGo }: Props) {
   const strip = useRef<HTMLElement>(null)
+  const tree = useRef<HTMLDivElement>(null)
   const placed = useRef(false)
   const places = useMemo(() => buildLanes(versions), [versions])
   const lines = useMemo(() => drawLines(places), [places])
@@ -26,7 +27,7 @@ export function VersionStrip({ versions, currentId, isDraft, onGo }: Props) {
   const lanes = Math.max(...places.map(({ lane }) => lane)) + 1
   const current = places.find(({ version }) => version.id === currentId)
   // The on-screen keyboard leaves room for one lane only: it has to be the current one.
-  const zoom = useZoom(strip, () => centre('instant'))
+  const zoom = useZoom(strip, tree, () => centre('instant'))
 
   function centre(behavior: ScrollBehavior) {
     const element = strip.current!
@@ -55,9 +56,16 @@ export function VersionStrip({ versions, currentId, isDraft, onGo }: Props) {
   }
 
   return (
-    <nav ref={strip} class="strip" aria-label="Versiyonlar" style={{ '--lanes': lanes }} onClick={goToNearest}>
+    <nav
+      ref={strip}
+      class="strip"
+      aria-label="Versiyonlar"
+      data-alone={places.length === 1 ? '' : undefined}
+      style={{ '--lanes': lanes }}
+      onClick={goToNearest}
+    >
       <div class="strip-room">
-        <div class="strip-tree" style={{ '--columns': columns - 1 }}>
+        <div ref={tree} class="strip-tree" style={{ '--columns': columns - 1 }}>
           <svg aria-hidden="true" viewBox={`0 0 ${Math.max(1, columns - 1) * STEP} ${lanes * LANE}`}>
             <path d={lines} />
           </svg>

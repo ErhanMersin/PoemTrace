@@ -487,7 +487,8 @@ ul {
   --names: 0px;
 
   flex: none;
-  height: clamp(44px, var(--lanes) * var(--lane) + var(--names), 132px);
+  /* Room for the fingers, however small the tree is. */
+  height: clamp(132px, 22svh, 200px);
   margin-bottom: var(--space-2);
   overflow: auto;
   overscroll-behavior: contain;
@@ -503,17 +504,26 @@ ul {
   display: none;
 }
 
+/* One version alone: there is nowhere to go. */
+.strip[data-alone] {
+  height: calc(max(44px, var(--lane)) + var(--names));
+}
+
 /* With the on-screen keyboard open the poem needs the room. */
 @media (max-height: 34rem) {
-  .strip {
+  .strip,
+  .strip[data-alone] {
     height: clamp(44px, var(--lane) + var(--names), 88px);
   }
 }
 
 /* Half the strip at both ends, so that the first and the last version can be in the middle too. */
 .strip-room {
+  display: grid;
+  align-content: center;
   width: max-content;
   min-width: 100%;
+  min-height: 100%;
   padding: 0 calc(min(100vw, var(--column)) / 2) var(--names);
 }
 

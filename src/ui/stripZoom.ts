@@ -46,7 +46,11 @@ export interface Zoom {
  *
  * `onResize` hears when the strip got another height for any other reason.
  */
-export function useZoom(strip: { current: HTMLElement | null }, onResize: () => void): Zoom {
+export function useZoom(
+  strip: { current: HTMLElement | null },
+  tree: { current: HTMLElement | null },
+  onResize: () => void,
+): Zoom {
   const zoom = useRef<number | undefined>(undefined)
   zoom.current ??= storedZoom()
   const resized = useRef(onResize)
@@ -54,13 +58,8 @@ export function useZoom(strip: { current: HTMLElement | null }, onResize: () => 
   const value = () => zoom.current!
 
   function spotAt(x: number, y: number): Spot {
-    const element = strip.current!
-    const { left, top } = element.getBoundingClientRect()
-    // Column 0 is half the strip in.
-    return {
-      column: (x - left - element.clientWidth / 2 + element.scrollLeft) / (STEP * value()),
-      lane: (y - top + element.scrollTop) / (LANE * value()),
-    }
+    const { left, top } = tree.current!.getBoundingClientRect()
+    return { column: (x - left) / (STEP * value()), lane: (y - top) / (LANE * value()) }
   }
 
   useLayoutEffect(() => {
@@ -76,10 +75,11 @@ export function useZoom(strip: { current: HTMLElement | null }, onResize: () => 
       zoom.current = clamp(next)
       show()
       height = element.clientHeight
-      const { left, top } = element.getBoundingClientRect()
-      element.scrollTo({
-        left: spot.column * STEP * value() - (x - left - element.clientWidth / 2),
-        top: spot.lane * LANE * value() - (y - top),
+      // The browser has put the tree of the new size somewhere: from there back under the fingers.
+      const { left, top } = tree.current!.getBoundingClientRect()
+      element.scrollBy({
+        left: left + spot.column * STEP * value() - x,
+        top: top + spot.lane * LANE * value() - y,
         behavior: 'instant',
       })
     }
