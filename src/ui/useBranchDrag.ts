@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { branchRows, type TreeRow } from '../domain/tree'
+import type { Version } from '../domain/types'
 import { dropPlace, moveItem } from './dropPlace'
 
 /** This near to the top or bottom the list scrolls by itself, and at the edge itself this fast. */
@@ -9,13 +10,16 @@ const PX_PER_MS = 0.7
 const MEANT_PX = 8
 const SLIDE_MS = 160
 
-/** The branches under one parent as they are shown while one of them is moved. */
-export interface Order {
-  /** The branch that is moved. */
-  id: string
-  ids: string[]
+/** What was moved and is not stored yet. */
+export interface Moves {
+  /** The versions under a parent in their new order, by the parent's id. */
+  orders: Record<string, string[]>
+  /** The branch in hand, or the last one that was. */
+  id?: string
   held: boolean
 }
+
+const NONE: Moves = { orders: {}, held: false }
 
 interface Drag {
   id: string
@@ -33,26 +37,21 @@ interface Drag {
   offset: number
   shift: number
   end: () => void
-  cancel: () => void
 }
 
 /**
  * Moves a branch, with all that grew from it, among those next to it. The others make room at once,
  * so what is seen while it is held is what letting go gives.
  *
- * `save` stores the new place and shows the stored tree; it rejects if it could not.
+ * Nothing is stored here: `moves` is what there is to store.
  */
-export function useBranchDrag(
-  list: { current: HTMLUListElement | null },
-  save: (id: string, place: number) => Promise<void>,
-) {
-  const [order, setOrder] = useState<Order>()
+export function useBranchDrag(list: { current: HTMLUListElement | null }) {
+  const [moves, setMoves] = useState(NONE)
   const drag = useRef<Drag | undefined>(undefined)
-  const saving = useRef(false)
   const tops = useRef(new Map<Element, number>())
   /** The rows just let go, and how far from their place. */
   const letGo = useRef<{ rows: Set<Element>; by: number } | undefined>(undefined)
-  const focusAfter = useRef<string | undefined>(undefined)
+  const focusAfter = useRef(false)
 
   const rowsOf = () => [...list.current!.children] as HTMLElement[]
   const recordTops = () => void (tops.current = new Map(rowsOf().map((row) => [row, row.offsetTop])))
@@ -75,30 +74,16 @@ export function useBranchDrag(
     recordTops()
 
     if (!focusAfter.current) return
-    const handle = list.current!.querySelector<HTMLElement>('.moved .tree-handle')
+    const handle = list.current!.querySelector<HTMLElement>('.dropped .tree-handle')
     handle?.focus({ preventScroll: true })
     handle?.closest('li')!.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    focusAfter.current = undefined
-  }, [order])
+    focusAfter.current = false
+  }, [moves])
 
   useLayoutEffect(() => () => drag.current?.end(), [])
 
-  async function put(id: string, ids: string[], from: number, place: number) {
-    if (place === from) return setOrder(undefined)
-    saving.current = true
-    setOrder({ id, ids: moveItem(ids, from, place), held: false })
-    try {
-      await save(id, place)
-    } catch {
-      // Said by `save`; the branch goes back.
-    } finally {
-      saving.current = false
-      setOrder(undefined)
-    }
-  }
-
-  function start(event: PointerEvent, id: string, ids: string[], rows: TreeRow[]) {
-    if (drag.current || saving.current || event.button !== 0) return
+  function start(event: PointerEvent, { id, parentId }: Version, ids: string[], rows: TreeRow[]) {
+    if (drag.current || event.button !== 0) return
     const element = list.current!
     const elements = rowsOf()
     for (const row of elements) row.getAnimations().forEach((slide) => slide.finish())
@@ -136,7 +121,10 @@ export function useBranchDrag(
         removeEventListener('keydown', escape)
         drag.current = undefined
       },
-      cancel,
+    }
+
+    function show(held: boolean) {
+      setMoves({ orders: { ...moves.orders, [parentId!]: moveItem(ids, from, moving.place) }, id, held })
     }
 
     function track() {
@@ -146,7 +134,7 @@ export function useBranchDrag(
       moving.shift = shift
       if (place === moving.place) return follow(moving)
       moving.place = place
-      setOrder({ id, ids: moveItem(ids, from, place), held: true })
+      show(true)
     }
 
     /** Only the way the finger went, and only until the last place the branch can have is in view. */
@@ -177,13 +165,14 @@ export function useBranchDrag(
       track()
       letGo.current = { rows: mine, by: moving.offset - moving.shift }
       moving.end()
-      void put(id, ids, from, moving.place)
+      show(false)
     }
 
     function cancel() {
       letGo.current = { rows: mine, by: moving.offset }
       moving.end()
-      setOrder(undefined)
+      moving.place = from
+      show(false)
     }
 
     function escape(event: KeyboardEvent) {
@@ -199,22 +188,29 @@ export function useBranchDrag(
     element.addEventListener('pointercancel', cancel)
     element.addEventListener('lostpointercapture', cancel)
     addEventListener('keydown', escape)
-    setOrder({ id, ids, held: true })
+    show(true)
     frame = requestAnimationFrame(step)
   }
 
-  /** The same with the arrow keys. True if it was one of them. */
-  function press(event: KeyboardEvent, id: string, ids: string[]): boolean {
+  /** The same with the arrow keys. */
+  function press(event: KeyboardEvent, { id, parentId }: Version, ids: string[]): void {
     const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
-    if (!by) return false
+    if (!by) return
     event.preventDefault()
     const from = ids.indexOf(id)
-    if (drag.current || saving.current || !ids[from + by]) return true
+    if (drag.current || !ids[from + by]) return
     recordTops()
-    focusAfter.current = id
-    void put(id, ids, from, from + by)
-    return true
+    focusAfter.current = true
+    setMoves({ orders: { ...moves.orders, [parentId!]: moveItem(ids, from, from + by) }, id, held: false })
   }
 
-  return { order, start, press, cancel: () => drag.current?.cancel() }
+  /** Forgets the moves. If they were not stored, the branches slide back. */
+  function forget(stored: boolean) {
+    drag.current?.end()
+    if (stored) tops.current.clear()
+    else recordTops()
+    setMoves(NONE)
+  }
+
+  return { moves, start, press, forget }
 }

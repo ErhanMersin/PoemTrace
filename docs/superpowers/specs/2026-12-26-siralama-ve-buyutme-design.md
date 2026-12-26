@@ -5,7 +5,8 @@ Durum: Sohbette onaylandı. Silme istenmedi. "Benim kararım" diye işaretlenenl
 
 ## Dal sıralama
 
-- Kardeş dallar baştan alınma sırasındadır. "Ağaç" ekranındaki **Düzenle** açılınca kardeşi olan her versiyonun sağında bir tutma işareti çıkar; oradan tutulup sürüklenir, bırakılınca kaydedilir. (Kullanıcının isteğiyle okların yerine geçti)
+- Kardeş dallar baştan alınma sırasındadır. "Ağaç" ekranındaki **Düzenle** açılınca kardeşi olan her versiyonun sağında bir tutma işareti çıkar; oradan tutulup sürüklenir. (Kullanıcının isteğiyle okların yerine geçti)
+- Sıra yalnızca **Bitti**'ye basınca kaydedilir. Yanındaki **İptal**, düzenleme açıldığından beri yapılan her taşımayı geri alır. (Kullanıcının isteği) Bitti'ye basmadan ekrandan çıkmak da kaydetmez. (Benim kararım)
 - Düğme çizginin altında, ağacın sağ üstündedir. (Kullanıcının isteği)
 - Sürüklerken öteki dallar yer açar. Dal yalnızca kardeşlerinin arasında gezer. Kenara yaklaşınca ağaç kendiliğinden kayar. Klavyede işaretin üstünde yukarı ve aşağı oklar aynı işi yapar, Esc vazgeçer. (Benim kararım)
 - Taşınan dalın altındaki her şey onunla gelir. En üstteki kardeş, şiirin üstündeki ağaçta düz çizgide süren olur.

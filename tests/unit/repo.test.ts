@@ -261,12 +261,12 @@ describe('dal sırası', () => {
   }
 
   test('dal kardeşleri arasında, altındakilerle birlikte yer değiştirir', async () => {
-    const { p, a, c } = await branches()
+    const { p, a, b, c } = await branches()
     const before = await state(p.id)
     expect(await names(p.id)).toEqual(['ana', 'a', 'a1', 'b', 'c'])
-    await repo.moveBranch(a.id, 1)
+    await repo.orderBranches([[b.id, a.id, c.id]])
     expect(await names(p.id)).toEqual(['ana', 'b', 'a', 'a1', 'c'])
-    await repo.moveBranch(c.id, 0)
+    await repo.orderBranches([[c.id, b.id, a.id]])
     expect(await names(p.id)).toEqual(['ana', 'c', 'b', 'a', 'a1'])
 
     const plain = (versions: Version[]) => versions.map(({ rank, ...rest }) => rest)
@@ -275,21 +275,29 @@ describe('dal sırası', () => {
     expect({ ...after, versions: [] }).toEqual({ ...before, versions: [] })
   })
 
-  test('uçtaki dal ve kardeşi olmayan yerinde kalır, bilinmeyen reddedilir', async () => {
-    const { p, ana, a, c, a1 } = await branches()
+  test('birkaç yerin sırası birlikte değişir, biri olmazsa hiçbiri', async () => {
+    const { p, a, b, c, a1 } = await branches()
+    const a2 = await take(p.id, a, 'a2', 'a2')
     const before = await state(p.id)
-    await repo.moveBranch(a.id, -1)
-    await repo.moveBranch(a.id, 0)
-    await repo.moveBranch(c.id, 3)
-    await repo.moveBranch(a1.id, 1)
-    await repo.moveBranch(ana.id, -1)
+    await expect(repo.orderBranches([[b.id, a.id, c.id], [a2.id, 'yok']])).rejects.toThrow('Versiyon bulunamadı')
+    await expect(repo.orderBranches([[b.id, a.id, c.id], ['yok']])).rejects.toThrow('Versiyon bulunamadı')
+    await expect(repo.orderBranches([[b.id, a1.id]])).rejects.toThrow('Versiyon bulunamadı')
     expect(await state(p.id)).toEqual(before)
-    await expect(repo.moveBranch('yok', 1)).rejects.toThrow('Versiyon bulunamadı')
+    await repo.orderBranches([[b.id, a.id, c.id], [a2.id, a1.id]])
+    expect(await names(p.id)).toEqual(['ana', 'b', 'a', 'a2', 'a1', 'c'])
+  })
+
+  test('aynı sıra bir şey yazmaz', async () => {
+    const { p, a, b, c } = await branches()
+    const before = await state(p.id)
+    await repo.orderBranches([[a.id, b.id, c.id]])
+    await repo.orderBranches([])
+    expect(await state(p.id)).toEqual(before)
   })
 
   test('sıralamadan sonra alınan versiyon sona gelir, adı değişen yerinde kalır', async () => {
-    const { p, ana, c } = await branches()
-    await repo.moveBranch(c.id, 1)
+    const { p, ana, a, b, c } = await branches()
+    await repo.orderBranches([[a.id, c.id, b.id]])
     await take(p.id, ana, 'yeni', 'yeni')
     tick()
     await repo.renameVersion(c.id, 'C')

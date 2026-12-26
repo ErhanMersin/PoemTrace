@@ -22,8 +22,8 @@ export interface Autosave {
   }): Promise<Version>
   /** Makes a version under each of several, after the saves before it. All of them or none. */
   takeVersions: Repo['takeVersions']
-  /** Puts a branch elsewhere among those next to it, in the order of the requests. */
-  moveBranch: Repo['moveBranch']
+  /** After what was asked for before. */
+  orderBranches: Repo['orderBranches']
   /**
    * Makes a version the current one, after the saves before it. False, with nothing changed, if it
    * is no longer `wanted` by then.
@@ -206,7 +206,7 @@ export function createAutosave(
         return repo.takeVersions(poemId, inputs)
       }),
 
-    moveBranch: (id, place) => inOrder(() => repo.moveBranch(id, place)),
+    orderBranches: (orders) => inOrder(() => repo.orderBranches(orders)),
 
     switchTo: (poemId, versionId, wanted) =>
       inOrder(async () => {

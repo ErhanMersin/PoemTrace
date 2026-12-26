@@ -34,8 +34,8 @@ export interface Repo {
    */
   takeVersions(poemId: string, inputs: { parentId: string; name: string; text: string }[]): Promise<Version[]>
   renameVersion(id: string, name: string): Promise<void>
-  /** Gives it the place, counted from 0, among the versions under the same parent. */
-  moveBranch(id: string, place: number): Promise<void>
+  /** Each list holds the versions under one parent in the order they are to have. All are stored, or none. */
+  orderBranches(orders: string[][]): Promise<void>
   setCurrent(poemId: string, versionId: string): Promise<void>
   /** Poems without versions are left out. */
   exportData(): Promise<BackupData>
@@ -301,20 +301,23 @@ export async function openRepo(dbName = 'poemtrace'): Promise<Repo> {
         await store.put({ ...version, name: trimmed, nameUpdatedAt: Date.now() })
       }),
 
-    moveBranch: (id, place) =>
+    orderBranches: (orders) =>
       transact(db, ['versions'], 'readwrite', async (tx) => {
         const store = tx.objectStore('versions')
-        const version = await store.get(id)
-        if (!version) throw new Error('Versiyon bulunamadı')
-        const siblings = (await store.index('poemId').getAll(version.poemId))
-          .filter((v) => v.parentId === version.parentId)
-          .sort(compareSiblings)
-        const from = siblings.findIndex((v) => v.id === id)
-        if (place === from || !siblings[place]) return
-        siblings.splice(place, 0, ...siblings.splice(from, 1))
-        // All of them, so that a merge takes one device's whole order and not a mixture.
         const updatedAt = Date.now()
-        for (const [position, sibling] of siblings.entries()) await store.put({ ...sibling, rank: { position, updatedAt } })
+        for (const ids of orders) {
+          const first = await store.get(ids[0]!)
+          const siblings = (await store.index('poemId').getAll(first?.poemId ?? ''))
+            .filter((v) => v.parentId === first!.parentId)
+            .sort(compareSiblings)
+          const byId = new Map(siblings.map((v) => [v.id, v]))
+          const ordered = ids.map((id) => byId.get(id))
+          if (!ordered.every((v) => v !== undefined)) throw new Error('Versiyon bulunamadı')
+          const all = [...ordered, ...siblings.filter((v) => !ids.includes(v.id))]
+          if (all.every((v, i) => v === siblings[i])) continue
+          // All of them, so that a merge takes one device's whole order and not a mixture.
+          for (const [position, version] of all.entries()) await store.put({ ...version, rank: { position, updatedAt } })
+        }
       }),
 
     setCurrent: (poemId, versionId) =>

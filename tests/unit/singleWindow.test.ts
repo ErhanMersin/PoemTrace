@@ -23,7 +23,7 @@ test('kilit isteği reddedilirse uygulama kilitsiz sürer, sonradan bekleme ekra
 test('yerini kaptıran pencerede her yazma reddedilir, okuma sürer', async () => {
   const names = {
     write: [
-      'createPoem', 'renamePoem', 'deletePoem', 'saveDraft', 'takeVersion', 'takeVersions', 'renameVersion', 'moveBranch', 'setCurrent',
+      'createPoem', 'renamePoem', 'deletePoem', 'saveDraft', 'takeVersion', 'takeVersions', 'renameVersion', 'orderBranches', 'setCurrent',
       'importData', 'markBackedUp',
     ],
     read: ['listPoems', 'getPoem', 'exportData', 'versionsSinceBackup'],

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { failWrites, newPoem, openTree, pause, restoreWrites, seedVersions, takeVersion } from './helpers'
+import { doubleTap, failWrites, newPoem, openTree, pause, restoreWrites, seedVersions, takeVersion } from './helpers'
 
 const VERSIONS = [
   { id: 'ana', parentId: null, name: 'Ana hal', text: 'ana' },
@@ -43,6 +43,10 @@ async function dragByFinger(page: Page, name: string, by: number): Promise<void>
   await session.detach()
 }
 
+const finish = async (page: Page) => {
+  await page.getByRole('button', { name: 'Bitti' }).click()
+  await expect(edit(page)).toBeVisible()
+}
 const edit = (page: Page) => page.getByRole('button', { name: 'Düzenle' })
 
 async function openEditing(page: Page, versions = VERSIONS): Promise<void> {
@@ -50,6 +54,7 @@ async function openEditing(page: Page, versions = VERSIONS): Promise<void> {
   await seedVersions(page, versions, 'a1')
   await openTree(page)
   await edit(page).click()
+  await pause(page)
 }
 
 test.beforeEach(async ({ page }) => {
@@ -69,7 +74,7 @@ test('dal altındakilerle taşınır, sıra iki ağaçta da kalır', async ({ pa
   await dragByFinger(page, 'Karlı', -ROW * 3)
   await expect(names(page)).toHaveText(['Ana hal', 'Karlı', 'Uzun', 'Kısa', 'Kısa, son'])
 
-  await page.getByRole('button', { name: 'Bitti' }).click()
+  await finish(page)
   await expect(page.getByRole('button', { name: /Taşı/ })).toHaveCount(0)
   await pause(page)
   await page.getByRole('link', { name: 'Şiir', exact: true }).click()
@@ -124,6 +129,7 @@ test('sürüklerken ötekiler yer açar, dal parmakla gider ama kardeşlerinden 
   await expect(names(page)).toHaveText(['Ana hal', 'Kısa', 'Kısa, son', 'Uzun', 'Karlı'])
   expect((await middle(page, 'Kısa')).y).toBeCloseTo(before.y, 0)
   await page.mouse.up()
+  await finish(page)
   await page.reload()
   await expect(names(page)).toHaveText(['Ana hal', 'Kısa', 'Kısa, son', 'Uzun', 'Karlı'])
 })
@@ -145,6 +151,7 @@ test('Esc ve kesilen dokunuş vazgeçer, işarete yalnızca dokunmak taşımaz',
   await handle(page, 'Uzun').click()
   await handle(page, 'Uzun').dblclick()
   await expect(names(page)).toHaveText(stored)
+  await finish(page)
   await page.reload()
   await expect(names(page)).toHaveText(stored)
 })
@@ -173,22 +180,60 @@ test('kenarda tutunca uzun ağaç kendiliğinden kayar', async ({ page }) => {
   await expect(names(page).last()).toHaveText('Kısa', { timeout: 10_000 })
   await expect(names(page).last()).toBeInViewport({ ratio: 1 })
   await page.mouse.up()
-  await pause(page)
+  await finish(page)
   await page.reload()
   await expect(names(page).last()).toHaveText('Kısa')
 })
 
-test('kaydedilemezse söyler ve sıra değişmez', async ({ page }) => {
+test('kaydedilemezse söyler, taşınanlar durur ve yeniden denenir', async ({ page }) => {
   await openEditing(page)
-  await failWrites(page, 'versions')
+  const wanted = ['Ana hal', 'Uzun', 'Kısa', 'Kısa, son', 'Karlı']
   await dragByFinger(page, 'Uzun', -ROW * 2)
-  await expect(page.getByRole('alert')).toContainText('Sıra değiştirilemedi')
-  await expect(names(page)).toHaveText(['Ana hal', 'Kısa', 'Kısa, son', 'Uzun', 'Karlı'])
+  await failWrites(page, 'versions')
+  await page.getByRole('button', { name: 'Bitti' }).click()
+  await expect(page.getByRole('alert')).toContainText('Sıra kaydedilemedi')
+  await expect(names(page)).toHaveText(wanted)
   await restoreWrites(page)
-  await pause(page) // It slides back.
+  await finish(page)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.reload()
+  await expect(names(page)).toHaveText(wanted)
+})
+
+test('İptal bütün taşımaları geri alır, önce kaydedilmiş sıraya döner', async ({ page }) => {
+  await openEditing(page)
+  await dragByFinger(page, 'Uzun', -ROW * 2)
+  await finish(page)
+  await pause(page)
+  const stored = ['Ana hal', 'Uzun', 'Kısa', 'Kısa, son', 'Karlı']
+  await edit(page).click()
+  await pause(page)
+  await dragByFinger(page, 'Karlı', -ROW * 4)
+  await pause(page)
+  await dragByFinger(page, 'Uzun', ROW * 3)
+  await expect(names(page)).toHaveText(['Ana hal', 'Karlı', 'Kısa', 'Kısa, son', 'Uzun'])
+  await page.getByRole('button', { name: 'İptal' }).click()
+  await expect(names(page)).toHaveText(stored)
+  await expect(edit(page)).toBeVisible()
+  await expect(page.getByRole('button', { name: /Taşı/ })).toHaveCount(0)
+  await pause(page)
+
+  // Nothing of it comes back with the next editing.
+  await edit(page).click()
+  await pause(page)
+  await expect(names(page)).toHaveText(stored)
+  await finish(page)
+  await page.reload()
+  await expect(names(page)).toHaveText(stored)
+})
+
+test('Bitti denmeden çıkılırsa sıra değişmez', async ({ page }) => {
+  await openEditing(page)
   await dragByFinger(page, 'Uzun', -ROW * 2)
   await expect(names(page)).toHaveText(['Ana hal', 'Uzun', 'Kısa', 'Kısa, son', 'Karlı'])
-  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Şiir', exact: true }).click()
+  await openTree(page)
+  await expect(names(page)).toHaveText(['Ana hal', 'Kısa', 'Kısa, son', 'Uzun', 'Karlı'])
 })
 
 test('derin ve uzun adlı ağaçta işaretler ekranda kalır, dokunma hedefleri yeterli', async ({ page }) => {
@@ -202,6 +247,7 @@ test('derin ve uzun adlı ağaçta işaretler ekranda kalır, dokunma hedefleri 
   await seedVersions(page, deep, '0')
   await openTree(page)
   await edit(page).click()
+  await pause(page)
   const buttons = await page.locator('.tree-handle').evaluateAll((all) =>
     all.map((el) => {
       const { left, right, width, height } = el.getBoundingClientRect()
@@ -226,3 +272,20 @@ test('Düzenle çizginin altında sağda durur, ağaç kayınca da görünür', 
   await expect(names(page).last()).toBeInViewport()
   expect(await button.boundingBox()).toEqual(box)
 })
+
+for (const gap of [40, 250]) {
+  test(`Düzenle'ye çift dokunuş açık kalır, İptal'e çift dokunuş kapalı, ${gap} ms`, async ({ page }) => {
+    await newPoem(page, 'Yağmur', '')
+    await seedVersions(page, VERSIONS, 'a1')
+    await openTree(page)
+    await pause(page)
+    await doubleTap(page, edit(page), gap)
+    await pause(page)
+    const cancel = page.getByRole('button', { name: 'İptal' })
+    await expect(cancel).toBeVisible()
+    await doubleTap(page, cancel, gap)
+    await pause(page)
+    await expect(edit(page)).toBeVisible()
+    await expect(page).toHaveURL(/\/agac$/)
+  })
+}

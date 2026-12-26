@@ -113,7 +113,7 @@ const ACCESS: Record<keyof Repo, 'read' | 'write'> = {
   takeVersion: 'write',
   takeVersions: 'write',
   renameVersion: 'write',
-  moveBranch: 'write',
+  orderBranches: 'write',
   setCurrent: 'write',
   exportData: 'read',
   importData: 'write',

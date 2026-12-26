@@ -5,6 +5,7 @@ import type { PoemState, Repo } from '../storage/repo'
 import type { Autosave } from './autosave'
 import { LoadFailed } from './LoadFailed'
 import { goUp, href } from './router'
+import { screenChanged } from './secondTap'
 import { treeLines } from './treeLines'
 import { UpLink } from './UpLink'
 import { useBranchDrag } from './useBranchDrag'
@@ -33,23 +34,13 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
   const currentLabel = useRef<HTMLSpanElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const [editing, setEditing] = useState(false)
-  const [moveFailed, setMoveFailed] = useState(false)
-  const [moved, setMoved] = useState<string>()
-  const { order, start, press, cancel } = useBranchDrag(list, async (id, place) => {
-    try {
-      await autosave.moveBranch(id, place)
-      setMoveFailed(false) // Not before: the rows would jump under the finger.
-    } catch (error) {
-      setMoveFailed(true)
-      throw error
-    }
-    await reload()
-  })
-
-  const rows = buildRows(order ? inOrder(versions, order.ids) : versions)
+  const [saveFailed, setSaveFailed] = useState(false)
+  const saving = useRef(false)
+  const { moves, start, press, forget } = useBranchDrag(list)
+  const rows = buildRows(inOrder(versions, Object.values(moves.orders)))
   const lines = treeLines(rows)
   /** The branch in hand, or just let go: its version and all that grew from it. */
-  const [first, end] = order ? branchRows(rows, order.id) : [0, 0]
+  const [first, end] = moves.id ? branchRows(rows, moves.id) : [0, 0]
   const inHand = (i: number) => i >= first && i < end
 
   /** By parent, in order. Only where there are several is there an order to change. */
@@ -60,6 +51,30 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
     else siblings.set(version.parentId, [version.id])
   }
   const forked = [...siblings.values()].some((ids) => ids.length > 1)
+
+  function close(stored: boolean) {
+    forget(stored)
+    setSaveFailed(false)
+    setEditing(false)
+    screenChanged()
+  }
+
+  async function finish() {
+    if (saving.current) return
+    saving.current = true
+    try {
+      const orders = Object.values(moves.orders)
+      if (orders.length) {
+        await autosave.orderBranches(orders)
+        await reload()
+      }
+      close(true)
+    } catch {
+      setSaveFailed(true)
+    } finally {
+      saving.current = false
+    }
+  }
 
   useLayoutEffect(() => currentLabel.current?.scrollIntoView({ block: 'center', inline: 'nearest' }), [])
 
@@ -72,26 +87,35 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
       {/* Next to the tree and not in the top bar: it is the tree that it changes. */}
       {forked && (
         <div class="tree-tools">
-          {editing && <p>Dalı sağındaki işaretten tutup sürükle.</p>}
-          <button
-            class={editing ? 'button primary' : 'button'}
-            onClick={() => {
-              cancel()
-              setEditing(!editing)
-              setMoved(undefined)
-              setMoveFailed(false)
-            }}
-          >
-            {editing ? 'Bitti' : 'Düzenle'}
-          </button>
+          {editing ? (
+            <>
+              <p>İşaretten tutup sürükle.</p>
+              <button class="button" onClick={() => !saving.current && close(false)}>
+                İptal
+              </button>
+              <button class="button primary" onClick={() => void finish()}>
+                Bitti
+              </button>
+            </>
+          ) : (
+            <button
+              class="button"
+              onClick={() => {
+                setEditing(true)
+                screenChanged()
+              }}
+            >
+              Düzenle
+            </button>
+          )}
         </div>
       )}
-      {moveFailed && (
+      {saveFailed && (
         <p class="failure" role="alert">
-          Sıra değiştirilemedi. Yeniden dene.
+          Sıra kaydedilemedi. Yeniden dene.
         </p>
       )}
-      <ul ref={list} class={`tree ${editing ? 'editing' : ''} ${order?.held ? 'holding' : ''}`}>
+      <ul ref={list} class={`tree ${editing ? 'editing' : ''} ${moves.held ? 'holding' : ''}`}>
         {rows.map(({ version, depth, kind }, i) => {
           const { passing, growsOn } = lines[i]!
           const current = version.id === currentVersionId
@@ -117,7 +141,7 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
           return (
             <li
               key={version.id}
-              class={`${moved === version.id ? 'moved' : ''} ${inHand(i) ? (order!.held ? 'dragged' : 'dropped') : ''}`}
+              class={inHand(i) ? (moves.held ? 'dragged' : 'dropped') : undefined}
               aria-level={depth + 1}
               style={{ '--depth': depth }}
             >
@@ -138,13 +162,8 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
                   class="tree-handle"
                   aria-label={`Taşı: ${version.name}`}
                   aria-keyshortcuts="ArrowUp ArrowDown"
-                  onPointerDown={(event) => {
-                    setMoved(version.id)
-                    start(event, version.id, among, rows)
-                  }}
-                  onKeyDown={(event) => {
-                    if (press(event, version.id, among)) setMoved(version.id)
-                  }}
+                  onPointerDown={(event) => !saving.current && start(event, version, among, rows)}
+                  onKeyDown={(event) => !saving.current && press(event, version, among)}
                   onContextMenu={(event) => event.preventDefault()}
                 >
                   <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -160,8 +179,11 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
   )
 }
 
-/** As if these, all under one parent, were stored in this order. */
-const inOrder = (versions: Version[], ids: string[]): Version[] =>
-  versions.map((version) =>
-    ids.includes(version.id) ? { ...version, rank: { position: ids.indexOf(version.id), updatedAt: 0 } } : version,
-  )
+/** As if the versions of each list, all under one parent, were stored in this order. */
+function inOrder(versions: Version[], orders: string[][]): Version[] {
+  const places = new Map(orders.flatMap((ids) => ids.map((id, position) => [id, position] as const)))
+  return versions.map((version) => {
+    const position = places.get(version.id)
+    return position === undefined ? version : { ...version, rank: { position, updatedAt: 0 } }
+  })
+}

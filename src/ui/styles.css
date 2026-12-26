@@ -826,10 +826,9 @@ ul {
   outline-offset: -2px;
 }
 
-.tree li.moved,
 .tree li.dragged,
 .tree li.dropped,
-:is(.moved, .dragged, .dropped) .tree-handle {
+:is(.dragged, .dropped) .tree-handle {
   background: var(--surface);
 }
 
