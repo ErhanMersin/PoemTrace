@@ -3,7 +3,7 @@ import { reloadKeepingHold } from './singleWindow'
 
 /**
  * The service worker keeps the app usable without internet. A new version of the app installs beside
- * it and waits: this page changes to it only when the user asks.
+ * it and waits: an open app changes to it only when the user asks. Closed altogether, it opens with it.
  */
 
 const CHECK_EVERY_MS = 60 * 60 * 1000

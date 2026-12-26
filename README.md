@@ -14,7 +14,7 @@ Uygulamanın adresi yayınlandığında verilecek.
 2. Sağ üstteki menüye (üç nokta) dokun.
 3. **Ana ekrana ekle** ya da **Uygulamayı yükle** seçeneğine dokun.
 
-Bundan sonra ana ekrandaki simgeden açılır. Yeni bir sürüm çıktığında alt kenarda **Yeni sürüm hazır** yazar. **Yenile**'ye dokunana kadar kullandığın sürüm değişmez.
+Bundan sonra ana ekrandaki simgeden açılır. Yeni bir sürüm çıktığında alt kenarda **Yeni sürüm hazır** yazar. **Yenile**'ye dokunduğunda ya da uygulamayı tümüyle kapatıp yeniden açtığında yeni sürüme geçilir. Uygulama sen kullanırken kendiliğinden yenilenmez.
 
 ## Yedek alma ve şiirleri taşıma
 
@@ -57,7 +57,7 @@ npx playwright install chromium   # bir kez
 npm run e2e          # tarayıcı testleri (Playwright), önce kendisi derler
 ```
 
-`dist/` HTTPS'li herhangi bir statik adrese, alt klasöre de konabilir. Simgelerin kaynağı `public/icon.svg`; PNG'ler ondan üretilip depoya konmuştur.
+`dist/` HTTPS'li herhangi bir statik adrese, alt klasöre de konabilir. Simgelerin kaynağı `public/icon.svg`. Onu değiştirince `npm run icons` PNG'leri (kenara kadar dolu "maskable" ve Apple simgeleriyle) yeniden üretir; üretilenler depoya konur.
 
 | Klasör | İçinde |
 |---|---|

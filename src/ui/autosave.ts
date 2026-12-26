@@ -1,3 +1,4 @@
+import type { BackupData } from '../backup/backup'
 import type { Version } from '../domain/types'
 import type { Repo } from '../storage/repo'
 import type { Hold } from './singleWindow'
@@ -25,6 +26,8 @@ export interface Autosave {
    */
   switchTo(poemId: string, versionId: string, wanted: () => boolean): Promise<boolean>
   deletePoem(poemId: string): Promise<void>
+  /** Reads and merges a backup, after the saves before it. So settled() waits for it, too. */
+  importBackup(read: () => Promise<BackupData>): ReturnType<Repo['importData']>
   /** Resolves once everything asked for so far has been tried: true if all typed is stored. Never rejects. */
   settled(): Promise<boolean>
   /** What could not be stored yet. It is newer than what the repo returns. */
@@ -196,6 +199,12 @@ export function createAutosave(
       inOrder(async () => {
         await repo.deletePoem(poemId)
         await forget((save) => save.poemId === poemId)
+      }),
+
+    importBackup: (read) =>
+      inOrder(async () => {
+        await storeUnsaved()
+        return repo.importData(await read())
       }),
 
     settled: () =>

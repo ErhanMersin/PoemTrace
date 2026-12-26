@@ -272,7 +272,8 @@ ul {
   gap: var(--space-3);
   width: 100%;
   max-width: var(--column);
-  margin: 0 auto;
+  /* At the foot also below a screen that does not fill the height. */
+  margin: auto auto 0;
   padding: var(--space-2) var(--space-4);
   border-top: 1px solid var(--line);
   background: var(--surface);

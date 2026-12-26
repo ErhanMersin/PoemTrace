@@ -321,3 +321,21 @@ test('reddedilen metin zaten o anki versiyonun taslağıysa atılır, sonradan g
   await reopen().settled()
   expect((await repo.getPoem(poemId))?.text).toBe('bir')
 })
+
+test('yedek yüklemesi sırasında gelen bekleme, yükleme bitmeden dönmez', async () => {
+  const { repo, autosave } = await setup()
+  let read = () => {}
+  const file = new Promise<void>((resolve) => (read = resolve))
+  const imported = autosave.importBackup(async () => {
+    await file
+    const data = await repo.exportData()
+    return { ...data, poems: [], versions: [] }
+  })
+  let settled = false
+  const waited = autosave.settled().then(() => (settled = true))
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(settled).toBe(false)
+  read()
+  await expect(imported).resolves.toEqual({ addedPoems: 0, addedVersions: 0 })
+  await waited
+})

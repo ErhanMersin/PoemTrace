@@ -22,7 +22,8 @@ export function App({ repo, hold }: { repo: Repo; hold: Hold }) {
         </p>
       )}
       {screen(route, { repo, autosave })}
-      <UpdateBar autosave={autosave} hold={hold} />
+      {/* Everything typed is stored, and no other window has taken the poems meanwhile. */}
+      <UpdateBar maySafely={async () => (await autosave.settled()) && (await hold.confirm())} />
     </>
   )
 }

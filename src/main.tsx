@@ -5,6 +5,7 @@ import { LoadFailed } from './ui/LoadFailed'
 import { OpenElsewhere } from './ui/OpenElsewhere'
 import { guardSecondTaps, screenChanged } from './ui/secondTap'
 import { guardWrites, holdAlone } from './ui/singleWindow'
+import { UpdateBar } from './ui/UpdateBar'
 import { startUpdates } from './ui/updates'
 import './ui/styles.css'
 
@@ -20,7 +21,16 @@ holdAlone({
     screenChanged()
     void openRepo().then(
       (repo) => hold.held && render(<App repo={guardWrites(repo, hold)} hold={hold} />, root),
-      () => hold.held && render(<LoadFailed />, root),
+      // A new version may be what mends this. Nothing is typed here, so only the hold counts.
+      () =>
+        hold.held &&
+        render(
+          <>
+            <LoadFailed />
+            <UpdateBar maySafely={() => hold.confirm()} />
+          </>,
+          root,
+        ),
     )
   },
   blocked: (takeOver) => render(<OpenElsewhere onTakeOver={takeOver} />, root),

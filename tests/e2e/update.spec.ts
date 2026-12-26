@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
 import { build } from 'vite'
-import { failWrites, newPoem, takeVersion } from './helpers'
+import { failWrites, newPoem, openList, takeVersion } from './helpers'
 import { serve } from './site'
 
 /** What the webServer of the config has built. */
@@ -61,6 +61,13 @@ const waiting = (page: Page) =>
 async function publishNext(page: Page): Promise<void> {
   site.publish(second)
   await page.evaluate(async () => void (await (await navigator.serviceWorker.getRegistration())!.update()))
+}
+
+/** A tap on "Yenile" by someone who has seen the bar: right after it appears, taps are not taken. */
+async function tapRenew(page: Page): Promise<void> {
+  await expect(offer(page)).toBeVisible()
+  await page.waitForTimeout(600)
+  await renew(page).click()
 }
 
 async function expectNext(page: Page): Promise<void> {
@@ -122,13 +129,13 @@ test('yeni sürüm sorar, kendiliğinden yenilemez, Yenile metni ve yeri korur',
   expect(await sameDocument(page)).toBe(true)
   expect(await waiting(page)).toBe(true)
 
-  // Opened again without Yenile: still the old version, still asking.
+  // Reloaded without Yenile while the app stays open: still the old version, still asking.
   await page.reload()
   await expect(offer(page)).toBeVisible()
   expect(await isNext(page)).toBe(false)
 
   await field(page).fill('bir iki üç')
-  await renew(page).click()
+  await tapRenew(page)
   await expectNext(page)
   await expect(field(page)).toHaveValue('bir iki üç')
   await expect(page.getByTestId('current-version')).toHaveText('Ana hal')
@@ -163,7 +170,7 @@ test('Yenile süren kaydı bekler, sonra yeni sürüme geçer', async ({ page })
     Object.assign(window, { release: () => (release = true) })
   })
   await field(page).fill('bir iki üç')
-  await renew(page).click()
+  await tapRenew(page)
   await page.waitForTimeout(1000)
   expect(await sameDocument(page)).toBe(true)
   expect(await waiting(page)).toBe(true)
@@ -181,7 +188,7 @@ test('kaydedilemeyen metin varken Yenile sayfayı yenilemez', async ({ page }) =
   await mark(page)
   await failWrites(page, 'drafts')
   await field(page).fill('bir iki üç')
-  await renew(page).click()
+  await tapRenew(page)
   await page.waitForTimeout(1000)
   expect(await sameDocument(page)).toBe(true)
   expect(await waiting(page)).toBe(true)
@@ -202,7 +209,7 @@ test('bekleyen pencere varken Yenile şiirleri bu pencerede tutar, öteki kendil
   await mark(other)
 
   await publishNext(page)
-  await renew(page).click()
+  await tapRenew(page)
   await expectNext(page)
   await expect(field(page)).toHaveValue('bir iki')
   // Longer than a waiting window takes to get the poems once they are free.
@@ -217,7 +224,7 @@ test('bekleyen pencere varken Yenile şiirleri bu pencerede tutar, öteki kendil
   await expect(field(other)).toHaveValue('bir iki')
   await expect(offer(other)).toBeVisible()
   expect(await sameDocument(other)).toBe(true)
-  await renew(other).click()
+  await tapRenew(other)
   await expectNext(other)
   await expect(field(other)).toHaveValue('bir iki')
 })
@@ -268,4 +275,127 @@ test('açık kalan uygulama öne gelince en çok saatte bir yeni sürüme bakar,
   expect(await checks()).toBe(2)
   await expect(offer(page)).toBeVisible()
   expect(errors).toEqual([])
+})
+
+test('tümüyle kapatılıp açılan uygulama Yenile olmadan yeni sürümle gelir', async ({ page, context }) => {
+  await open(page)
+  await write(page)
+  await publishNext(page)
+  await expect(offer(page)).toBeVisible()
+  const address = page.url()
+  await page.close()
+
+  const reopened = await context.newPage()
+  await reopened.goto(address)
+  await expectNext(reopened)
+  await expect(field(reopened)).toHaveValue('bir iki')
+  await expect(offer(reopened)).toHaveCount(0)
+})
+
+test('şiirler açılamayan sürümde de Yenile çıkar ve düzelten sürüme geçirir', async ({ page }) => {
+  // A release that cannot open the poems; the next one can.
+  await page.addInitScript(() => {
+    const { open } = IDBFactory.prototype
+    IDBFactory.prototype.open = function (name, version) {
+      if (localStorage.getItem('broken') && !document.querySelector('meta[name=next-version]')) {
+        throw new DOMException('Broken', 'UnknownError')
+      }
+      return open.call(this, name, version)
+    }
+  })
+  await open(page)
+  await write(page)
+  await openList(page)
+  await page.evaluate(() => localStorage.setItem('broken', 'yes'))
+  await page.reload()
+  const failure = page.getByRole('heading', { name: 'Şiirler açılamadı' })
+  await expect(failure).toBeVisible()
+
+  await publishNext(page)
+  await expect(offer(page)).toBeVisible()
+  await expectApart(renew(page), page.locator('.notice'))
+  await tapRenew(page)
+  await expectNext(page)
+  await expect(page.getByTestId('poem-item')).toContainText('Yağmur')
+  await expect(failure).toHaveCount(0)
+})
+
+test('bekleyen pencere Burada kullan ile yeni sürümü de alabilir', async ({ page, context }) => {
+  await open(page)
+  await write(page)
+  const other = await context.newPage()
+  await other.goto(site.url)
+  await expect(elsewhere(other)).toBeVisible()
+  await publishNext(page)
+
+  await other.getByRole('button', { name: 'Burada kullan' }).click()
+  await tapRenew(other)
+  await expectNext(other)
+  await expect(other.getByTestId('poem-item')).toContainText('Yağmur')
+})
+
+test('süren yedek yüklemesi bitmeden Yenile sayfayı yenilemez', async ({ page }) => {
+  await open(page)
+  await write(page)
+  await openList(page)
+  await publishNext(page)
+  await expect(offer(page)).toBeVisible()
+  await mark(page)
+  // The import cannot write for as long as this other write to the same store goes on.
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open('poemtrace')
+      request.onsuccess = () => resolve(request.result)
+    })
+    const store = db.transaction('versions', 'readwrite').objectStore('versions')
+    let release = false
+    const hold = () => {
+      if (!release) store.count().onsuccess = hold
+    }
+    hold()
+    Object.assign(window, { release: () => (release = true) })
+  })
+  const backup = {
+    app: 'poemtrace',
+    schema: 1,
+    exportedAt: 1,
+    poems: [{ id: 'p', title: 'Kar', titleUpdatedAt: 1, createdAt: 1 }],
+    versions: [{ id: 'v', poemId: 'p', parentId: null, name: 'Ana hal', nameUpdatedAt: 1, text: 'kar', createdAt: 1 }],
+  }
+  await page.getByLabel('Yedekten yükle').setInputFiles({
+    name: 'yedek.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(backup)),
+  })
+  await tapRenew(page)
+  await page.waitForTimeout(1000)
+  expect(await sameDocument(page)).toBe(true)
+  expect(await waiting(page)).toBe(true)
+
+  await page.evaluate(() => (window as unknown as { release(): void }).release())
+  await expectNext(page)
+  await expect(page.getByTestId('poem-item')).toHaveCount(2)
+})
+
+test('yeni çıkan çubuk, yapılmakta olan dokunuşu almaz', async ({ page }) => {
+  await open(page)
+  await write(page)
+  await mark(page)
+  // A tap that lands on "Yenile" the moment it appears, as one begun before it would.
+  await page.evaluate(() => {
+    new MutationObserver((_, observer) => {
+      const button = [...document.querySelectorAll('button')].find((found) => found.textContent === 'Yenile')
+      if (!button) return
+      observer.disconnect()
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    }).observe(document, { childList: true, subtree: true })
+  })
+  await publishNext(page)
+  await expect(offer(page)).toBeVisible()
+  await page.waitForTimeout(1000)
+  expect(await sameDocument(page)).toBe(true)
+  expect(await waiting(page)).toBe(true)
+
+  await tapRenew(page)
+  await expectNext(page)
 })

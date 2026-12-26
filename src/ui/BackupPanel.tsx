@@ -112,9 +112,7 @@ export function BackupPanel({ repo, autosave, newVersions, onChanged, children }
   const restore = (file: File) =>
     run(async () => {
       if (file.size > MAX_FILE_BYTES) throw new BackupError('Dosya çok büyük, yüklenemedi. Hiçbir şey değişmedi.')
-      const data = parseBackup(await file.text())
-      await autosave.settled()
-      const { addedPoems, addedVersions } = await repo.importData(data)
+      const { addedPoems, addedVersions } = await autosave.importBackup(async () => parseBackup(await file.text()))
       await onChanged()
       if (!addedPoems && !addedVersions) return { text: 'Her şey zaten güncel.' }
       return { text: `${addedPoems} şiir, ${addedVersions} versiyon eklendi.` }
