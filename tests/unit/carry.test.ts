@@ -11,7 +11,13 @@ const carry = (parent: string, text: string, target: string) => {
 
 describe('carryChanges', () => {
   test('değişen dize satır numarası başka olsa da bulunur', () => {
-    expect(carry('a/gece/b', 'a/akşam/b', 'x/y/z/a/gece/c')).toEqual({ text: 'x/y/z/a/akşam/c', fitted: 1, total: 1, sure: true })
+    expect(carry('a/gece/b', 'a/akşam/b', 'x/y/z/a/gece/c')).toEqual({
+      text: 'x/y/z/a/akşam/c',
+      fitted: 1,
+      total: 1,
+      sure: true,
+      leftOut: [],
+    })
   })
 
   test('komşuları başka olan tek dize de bulunur', () => {
@@ -24,6 +30,10 @@ describe('carryChanges', () => {
       fitted: 0,
       total: 1,
       sure: false,
+      leftOut: [
+        { type: 'removed', text: 'gece indi' },
+        { type: 'added', text: 'akşam indi' },
+      ],
       misfit: 'missing',
     })
     expect(carry('a/gece/b', 'a/akşam/b', 'a /gece  /c')).toMatchObject({ text: 'a /akşam/c', sure: true })
@@ -99,7 +109,16 @@ describe('carryChanges', () => {
   })
 
   test('birkaç değişikliğin uyan kısmı yapılır ve sayılır', () => {
-    expect(carry('a/b/c/d/e', 'A/b/C/d/E', 'a/b/x/d/e')).toMatchObject({ text: 'A/b/x/d/E', fitted: 2, total: 3, sure: false })
+    expect(carry('a/b/c/d/e', 'A/b/C/d/E', 'a/b/x/d/e')).toMatchObject({
+      text: 'A/b/x/d/E',
+      fitted: 2,
+      total: 3,
+      sure: false,
+      leftOut: [
+        { type: 'removed', text: 'c' },
+        { type: 'added', text: 'C' },
+      ],
+    })
   })
 
   test('yan yana değişen dizeler tek tek aranır', () => {
@@ -113,7 +132,7 @@ describe('carryChanges', () => {
   test('değişiklik zaten varsa ikinci kez yapılmaz', () => {
     expect(carry('a/gece', 'a/akşam', 'a/akşam/c')).toMatchObject({ fitted: 0, total: 0, misfit: 'present' })
     expect(carry('a/b', 'a/yeni/b', 'a/yeni/b/c')).toMatchObject({ fitted: 0, total: 0, misfit: 'present' })
-    expect(carry('a/b/c', 'A/b/C', 'A/b/c')).toMatchObject({ text: 'A/b/C', fitted: 1, total: 1, sure: true })
+    expect(carry('a/b/c', 'A/b/C', 'A/b/c')).toMatchObject({ text: 'A/b/C', fitted: 1, total: 1, sure: true, leftOut: [] })
   })
 
   test('boş satır silmek ve eklemek de komşularıyla bulunur', () => {

@@ -15,3 +15,22 @@ export function diffLines(parentText: string | null, text: string): DiffLine[] {
     return change.value.map((line) => ({ type, text: line }))
   })
 }
+
+/**
+ * Only the changes, each with the nearest line of text above and below to tell where it is. Null
+ * stands for lines left out.
+ */
+export function aroundChanges(lines: DiffLine[]): (DiffLine | null)[] {
+  const kept = new Set<number>()
+  lines.forEach((line, i) => {
+    if (line.type === 'same') return
+    kept.add(i)
+    for (const step of [-1, 1]) {
+      for (let j = i + step; lines[j]?.type === 'same'; j += step) {
+        kept.add(j)
+        if (lines[j]!.text.trim()) break
+      }
+    }
+  })
+  return lines.flatMap((line, i) => (kept.has(i) ? [line] : i === 0 || kept.has(i - 1) ? [null] : []))
+}

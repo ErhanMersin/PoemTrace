@@ -69,11 +69,16 @@ test('değişiklik seçilen versiyonlara uygulanır, her biri yeni versiyon olur
   await expect(take(page)).toHaveText('1 versiyon al')
 
   const kısa = target(page, '2. kıta, kısa')
-  await kısa.getByRole('button', { name: 'Yeni hali' }).click()
   await expect(kısa.locator('[data-diff=added]')).toHaveText(['Akşam indi şehre'])
   await expect(kısa.locator('[data-diff=same]')).toHaveText(['yeni giriş', '', 'sustu herkes'])
-  await kısa.getByRole('button', { name: 'Gizle' }).click()
-  await expect(kısa.locator('[data-diff]')).toHaveCount(0)
+  await expect(kısa.getByRole('button')).toHaveCount(0)
+  const ikinci = target(page, '2. kıta')
+  await expect(ikinci.locator('[data-diff=added]')).toHaveText(['Akşam indi şehre'])
+  await expect(ikinci.locator('[data-diff=same]')).toHaveText(['sustu herkes'])
+  await ikinci.getByRole('button', { name: 'Tamamı' }).click()
+  await expect(ikinci.locator('[data-diff=same]')).toHaveText(['sustu herkes', '', 'bambaşka'])
+  await ikinci.getByRole('button', { name: 'Kısalt' }).click()
+  await expect(ikinci.locator('[data-diff=same]')).toHaveText(['sustu herkes'])
 
   await box(page, '2. kıta').check()
   await expect(page.getByLabel('Değişikliğin adı')).toHaveValue('akşam')
@@ -92,6 +97,36 @@ test('değişiklik seçilen versiyonlara uygulanır, her biri yeni versiyon olur
   await page.goBack()
   await treeRow(page, '2. kıta, kısa').click()
   expect(await previewText(page)).toBe('yeni giriş\n\nGece indi şehre\nsustu herkes')
+})
+
+test('değişikliğin bir kısmı uyuyorsa ne olacağı ve ne olmayacağı görünür', async ({ page }) => {
+  await newPoem(page, 'Akşam', '')
+  await seedVersions(
+    page,
+    [
+      version('ana', null, 'Ana hal', 'bir\niki\nüç\ndört'),
+      version('x', 'ana', 'Başka', 'bir\niki\nbaşka\ndört'),
+      version('cok', 'ana', 'çok', 'BİR\niki\nÜÇ\ndört'),
+    ],
+    'cok',
+  )
+  await openCarry(page, 'çok')
+  const row = target(page, 'Başka')
+  await expect(box(page, 'Başka')).not.toBeChecked()
+  await expect(row).toContainText('2 değişiklikten 1 tanesi uyuyor')
+  const result = row.getByTestId('carry-result')
+  await expect(result.locator('[data-diff=removed]')).toHaveText(['bir'])
+  await expect(result.locator('[data-diff=added]')).toHaveText(['BİR'])
+  const leftOut = row.getByTestId('carry-left-out')
+  await expect(leftOut).toContainText('uygulanmayacak')
+  await expect(leftOut.locator('[data-diff]')).toHaveText(['üç', 'ÜÇ'])
+
+  await box(page, 'Başka').check()
+  await take(page).click()
+  await pause(page)
+  await page.getByRole('button', { name: 'Ağacı gör' }).click()
+  await treeRow(page, 'Başka · çok').click()
+  expect(await previewText(page)).toBe('BİR\niki\nbaşka\ndört')
 })
 
 test('ikinci kez açınca alınmış olanlar yeniden sunulmaz, geri tuşu önizlemeye döner', async ({ page }) => {
@@ -204,7 +239,7 @@ test('uzun adlarla 360 pikselde taşmaz, dokunma hedefleri yeterli', async ({ pa
   await newPoem(page, 'Akşam', '')
   await seedVersions(page, VERSIONS.map((v) => ({ ...v, name: `${v.name} ${long}` })), 'ak')
   await openCarry(page, `akşam ${long}`)
-  await page.getByRole('button', { name: 'Yeni hali' }).first().click()
+  await page.getByRole('button', { name: 'Tamamı' }).first().click()
   expect(
     await page.evaluate(() =>
       [document.documentElement, ...document.querySelectorAll('.preview-body')].every((el) => el.scrollWidth <= el.clientWidth),

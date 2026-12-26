@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { canTake, carryTargets, type CarryTarget } from '../domain/carry'
-import { diffLines } from '../domain/diff'
+import { aroundChanges, diffLines } from '../domain/diff'
 import type { Version } from '../domain/types'
 import type { PoemState, Repo } from '../storage/repo'
 import type { Autosave } from './autosave'
@@ -171,10 +171,12 @@ interface FittingProps {
 }
 
 function Fitting({ target: { version, carried, isTip }, chosen, draft, onChoose }: FittingProps) {
-  const [open, setOpen] = useState(false)
+  const [whole, setWhole] = useState(false)
+  const lines = useMemo(() => diffLines(version.text, carried.text), [])
+  const excerpt = useMemo(() => aroundChanges(lines), [])
   const notes = [
     carried.fitted < carried.total && `${carried.total} değişiklikten ${carried.fitted} tanesi uyuyor.`,
-    carried.fitted === carried.total && !carried.sure && 'Yerinden emin olunamadı, yeni haline bak.',
+    carried.fitted === carried.total && !carried.sure && 'Yerinden emin olunamadı, aşağıdan bak.',
     !isTip && 'Altında başka versiyon var, yeni dal açılır.',
     draft && 'Taslağı var. Taslak bu versiyonda kalır, yenisine girmez.',
   ].filter((note) => note !== false)
@@ -192,16 +194,32 @@ function Fitting({ target: { version, carried, isTip }, chosen, draft, onChoose 
             ))}
           </span>
         </label>
-        <button class="button quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? 'Gizle' : 'Yeni hali'}
-          <span class="visually-hidden">: {version.name}</span>
-        </button>
+        {excerpt.includes(null) && (
+          <button class="button quiet" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+            {whole ? 'Kısalt' : 'Tamamı'}
+            <span class="visually-hidden">: {version.name}</span>
+          </button>
+        )}
       </div>
-      {open && (
-        <div class="version-text">
-          {diffLines(version.text, carried.text).map((line, i) => (
+      <div class="version-text carry-result" data-testid="carry-result">
+        {(whole ? lines : excerpt).map((line, i) =>
+          line ? (
             <TextLine key={i} line={line} />
-          ))}
+          ) : (
+            <div key={i} class="text-line carry-gap">
+              <span aria-hidden="true">⋯</span>
+            </div>
+          ),
+        )}
+      </div>
+      {carried.leftOut.length > 0 && (
+        <div class="carry-left-out" data-testid="carry-left-out">
+          <p>Burada yeri bulunamadı, uygulanmayacak:</p>
+          <div class="version-text">
+            {carried.leftOut.map((line, i) => (
+              <TextLine key={i} line={line} />
+            ))}
+          </div>
         </div>
       )}
     </li>

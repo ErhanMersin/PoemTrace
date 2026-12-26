@@ -1,4 +1,4 @@
-import { diffLines } from './diff'
+import { diffLines, type DiffLine } from './diff'
 import { buildRows } from './tree'
 import type { Version } from './types'
 
@@ -19,6 +19,8 @@ export interface Carried {
   total: number
   /** Everything found its place, and none of it is a guess. */
   sure: boolean
+  /** The changes that found no place. */
+  leftOut: DiffLine[]
   /** Why nothing fits. */
   misfit?: Misfit
 }
@@ -186,6 +188,7 @@ export function carryChanges(parentText: string, text: string, targetText: strin
   const signature = ({ removed, added }: Change) => JSON.stringify([removed.map(key), added.map(key)])
 
   const edits: Edit[] = []
+  const leftOut: DiffLine[] = []
   const misfits = new Set<Misfit>()
   let total = 0
   let sure = true
@@ -203,6 +206,9 @@ export function carryChanges(parentText: string, text: string, targetText: strin
     } else {
       misfits.add(found)
       sure &&= found === 'present'
+      if (found === 'present') continue
+      for (const line of change.removed) leftOut.push({ type: 'removed', text: line })
+      for (const line of change.added) leftOut.push({ type: 'added', text: line })
     }
   }
 
@@ -215,7 +221,7 @@ export function carryChanges(parentText: string, text: string, targetText: strin
 
   const fitted = edits.length
   const misfit = (['ambiguous', 'missing', 'present'] as const).find((reason) => misfits.has(reason))
-  return { text: result.join('\n'), fitted, total, sure: sure && fitted > 0, ...(!fitted && misfit && { misfit }) }
+  return { text: result.join('\n'), fitted, total, sure: sure && fitted > 0, leftOut, ...(!fitted && misfit && { misfit }) }
 }
 
 const size = (edit: Edit): number => edit.to - edit.from
