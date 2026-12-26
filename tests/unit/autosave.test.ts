@@ -41,7 +41,7 @@ async function setup() {
   return { repo, poemId: poem.id, onFailing, journal, hold, autosave, reopen }
 }
 
-const failOnce = (repo: Repo, method: 'saveDraft' | 'renamePoem' | 'takeVersion') =>
+const failOnce = (repo: Repo, method: 'saveDraft' | 'renamePoem' | 'takeVersion' | 'setCurrent') =>
   vi.spyOn(repo, method).mockRejectedValueOnce(new Error('disk dolu'))
 
 test('arka arkaya yazılanlardan en yenisi kalır, aradakiler atlanır', async () => {
@@ -108,6 +108,48 @@ test('versiyon alınamazsa hata iletilir, sonraki kayıtlar sürer', async () =>
   autosave.saveText(poemId, null, 'ab')
   await autosave.settled()
   expect((await repo.getPoem(poemId))?.text).toBe('ab')
+})
+
+/** A poem on its second version, "Uzun"; `first` is the other one. */
+async function twoVersions() {
+  const context = await setup()
+  const { poemId, autosave } = context
+  const first = await autosave.takeVersion({ poemId, parentId: null, name: 'Ana hal', readText: () => 'a' })
+  const second = await autosave.takeVersion({ poemId, parentId: first.id, name: 'Uzun', readText: () => 'ab' })
+  return { ...context, first, second }
+}
+
+test('versiyona geçiş önceki kayıtları bekler, sonraki ekran da geçişi', async () => {
+  const { repo, poemId, autosave, first, second } = await twoVersions()
+  const setCurrent = repo.setCurrent
+  vi.spyOn(repo, 'setCurrent').mockImplementationOnce(async (...args) => {
+    expect((await repo.getPoem(poemId))?.drafts).toMatchObject([{ baseVersionId: second.id, text: 'abc' }])
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await setCurrent(...args)
+  })
+  autosave.saveText(poemId, second.id, 'abc')
+  const switched = autosave.switchTo(poemId, first.id, () => true)
+  await autosave.settled()
+  expect((await repo.getPoem(poemId))?.currentVersionId).toBe(first.id)
+  expect(await switched).toBe(true)
+})
+
+test('sırası gelmeden vazgeçilen geçiş yapılmaz', async () => {
+  const { repo, poemId, autosave, first, second } = await twoVersions()
+  let wanted = true
+  const switched = autosave.switchTo(poemId, first.id, () => wanted)
+  wanted = false
+  expect(await switched).toBe(false)
+  expect((await repo.getPoem(poemId))?.currentVersionId).toBe(second.id)
+})
+
+test('geçiş yapılamazsa hata iletilir, sonraki kayıtlar sürer', async () => {
+  const { repo, poemId, autosave, first, second } = await twoVersions()
+  failOnce(repo, 'setCurrent')
+  await expect(autosave.switchTo(poemId, first.id, () => true)).rejects.toThrow('disk dolu')
+  autosave.saveText(poemId, second.id, 'abc')
+  await autosave.settled()
+  expect((await repo.getPoem(poemId))?.text).toBe('abc')
 })
 
 test('silinen şiirin kaydedilemeyen metni uyarıyı açık tutmaz', async () => {

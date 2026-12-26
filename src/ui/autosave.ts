@@ -19,8 +19,13 @@ export interface Autosave {
     name: string
     readText: () => string
   }): Promise<Version>
+  /**
+   * Makes a version the current one, after the saves before it. False, with nothing changed, if it
+   * is no longer `wanted` by then.
+   */
+  switchTo(poemId: string, versionId: string, wanted: () => boolean): Promise<boolean>
   deletePoem(poemId: string): Promise<void>
-  /** Resolves once everything typed so far has been tried; never rejects. */
+  /** Resolves once everything asked for so far has been tried; never rejects. */
   settled(): Promise<void>
   /** What could not be stored yet. It is newer than what the repo returns. */
   unsavedText(poemId: string, baseVersionId: string | null): string | undefined
@@ -176,6 +181,14 @@ export function createAutosave(
         const parentText = keyOf({ poemId, field: 'text', baseVersionId: parentId })
         await forget((save) => keyOf(save) === parentText)
         return version
+      }),
+
+    switchTo: (poemId, versionId, wanted) =>
+      inOrder(async () => {
+        await storeUnsaved()
+        if (!wanted()) return false
+        await repo.setCurrent(poemId, versionId)
+        return true
       }),
 
     deletePoem: (poemId) =>

@@ -42,8 +42,7 @@ export function VersionPreview({ repo, autosave, poemId, versionId }: Props) {
   async function continueHere() {
     setGoFailed(false)
     try {
-      await autosave.settled()
-      await repo.setCurrent(poemId, versionId)
+      await autosave.switchTo(poemId, versionId, () => shown.current)
     } catch {
       setGoFailed(true)
       return

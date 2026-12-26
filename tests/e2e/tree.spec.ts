@@ -1,10 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   continueFrom,
+  doubleTap,
   failWrites,
   newPoem,
   openList,
   openTree,
+  pause,
   restoreWrites,
   seedVersions,
   takeVersion,
@@ -239,8 +241,10 @@ test('yukarı bağlantıları geçmişe kayıt eklemez', async ({ page }) => {
     await treeRow(page, 'Ana hal').click()
     await upTo(page, 'Ağaç').click()
     await expect(page).toHaveURL(TREE)
+    await pause(page)
     await upTo(page, 'Şiir').click()
     await expect(page).toHaveURL(POEM)
+    await pause(page)
     await upTo(page, 'Şiirler').click()
     await expect(page).toHaveURL(LIST)
     expect(await page.evaluate(() => navigation.currentEntry!.index)).toBe(list - 1)
@@ -265,6 +269,7 @@ test('Buradan devam et ağacı geride bırakmaz: geri tuşu listeye götürür',
   await page.goForward()
   await expect(treeRow(page, 'Uzun')).toContainText('Buradasın')
   await page.goBack()
+  await pause(page)
   await upTo(page, 'Şiirler').click()
   await expect(page).toHaveURL(LIST)
 })
@@ -302,8 +307,10 @@ test.describe('doğrudan açılan derin adres', () => {
     await expect(page.locator('[data-diff=same]')).toHaveText(['bir'])
     await upTo(page, 'Ağaç').click()
     await expect(treeRow(page, 'Ana hal')).toBeVisible()
+    await pause(page)
     await upTo(page, 'Şiir').click()
     await expect(field(page)).toHaveValue('bir')
+    await pause(page)
     await upTo(page, 'Şiirler').click()
     await expect(page.getByTestId('poem-item')).toHaveCount(1)
     expect(await historyLength(page)).toBe(1)
@@ -316,6 +323,7 @@ test.describe('doğrudan açılan derin adres', () => {
     await expect(field(page)).toHaveValue('bir')
     await expect(page).toHaveURL(POEM)
     expect(await page.evaluate(() => navigation.currentEntry!.index)).toBe(0)
+    await pause(page)
     await upTo(page, 'Şiirler').click()
     await expect(page.getByTestId('poem-item')).toHaveCount(1)
   })
@@ -345,8 +353,10 @@ test.describe('doğrudan açılan derin adres', () => {
     await continueFrom(page, 'Ana hal')
     await expect(field(page)).toHaveValue('bir')
     await openTree(page)
+    await pause(page)
     await upTo(page, 'Şiir').click()
     await expect(field(page)).toHaveValue('bir')
+    await pause(page)
     await openList(page)
     await expect(page.getByTestId('version-count')).toHaveText('2 versiyon')
   })
@@ -383,6 +393,96 @@ test('versiyona geçilemezse önizlemede kalır ve söyler', async ({ page }) =>
   await expect(field(page)).toHaveValue('bir')
 })
 
+/**
+ * The switch asks the browser twice whether this window still holds the poems: after storing what
+ * was typed, and right before it writes. Leaves the preview during one of them.
+ */
+for (const [moment, call, stays] of [
+  ['başlamadan', 1, 'Uzun'],
+  ['sürerken', 2, 'Ana hal'],
+] as const) {
+  test(`versiyona geçiş ${moment} çıkılınca ağaç da yazma ekranı da aynı versiyonu gösterir`, async ({ page }) => {
+    await newPoem(page, 'Yağmur', 'bir')
+    await takeVersion(page, 'Ana hal')
+    await write(page, 'bir iki', 'Uzun')
+    await openTree(page)
+    await treeRow(page, 'Ana hal').click()
+    await expect(page.locator('[data-diff=same]')).toHaveText(['bir'])
+    await page.evaluate((call) => {
+      const query = navigator.locks.query.bind(navigator.locks)
+      let calls = 0
+      navigator.locks.query = async () => {
+        if (++calls === call) {
+          history.back()
+          await new Promise((resolve) => setTimeout(resolve, 500))
+        }
+        return query()
+      }
+    }, call)
+    await page.getByRole('button', { name: 'Buradan devam et' }).click()
+    await expect(page).toHaveURL(TREE)
+    await expect(page.locator('[data-testid=tree-row][aria-current=true]')).toContainText(stays)
+    await page.waitForTimeout(700)
+    await expect(page).toHaveURL(TREE)
+    await upTo(page, 'Şiir').click()
+    await expect(page.getByTestId('current-version')).toHaveText(stays)
+  })
+}
+
+test.describe('çift dokunuş yeni ekranda bir şeye basmaz', () => {
+  for (const gap of [0, 40, 250]) {
+    for (const x of [200, 300]) {
+      for (const draft of [false, true]) {
+        test(`Buradan devam et, ${gap} ms, x=${x}, ${draft ? 'taslaklı' : 'taslaksız'}`, async ({ page }) => {
+          await newPoem(page, 'Yağmur', 'bir')
+          await takeVersion(page, 'Ana hal')
+          if (draft) await field(page).fill('bir, yarım')
+          await openTree(page)
+          await treeRow(page, 'Ana hal').click()
+          await doubleTap(page, page.getByRole('button', { name: 'Buradan devam et' }), gap, x)
+          await expect(page).toHaveURL(POEM)
+          await expect(field(page)).toHaveValue(draft ? 'bir, yarım' : 'bir')
+          await expect(page.getByRole('dialog')).toHaveCount(0)
+        })
+      }
+    }
+
+    test(`ağaca giden, ağaçtaki ve yukarı dönen dokunuşlar, ${gap} ms`, async ({ page }) => {
+      await newPoem(page, 'Yağmur', 'bir')
+      await takeVersion(page, 'Ana hal')
+      await doubleTap(page, upTo(page, 'Ağaç'), gap)
+      await expect(page).toHaveURL(TREE)
+      // Where the preview has "Adını değiştir".
+      await doubleTap(page, treeRow(page, 'Ana hal'), gap, 80)
+      await expect(page).toHaveURL(PREVIEW)
+      await expect(page.locator('[data-diff=same]')).toHaveText(['bir'])
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await doubleTap(page, upTo(page, 'Ağaç'), gap)
+      await expect(page).toHaveURL(TREE)
+      await expect(treeRow(page, 'Ana hal')).toBeVisible()
+      await doubleTap(page, upTo(page, 'Şiir'), gap)
+      await expect(page).toHaveURL(POEM)
+      await expect(field(page)).toHaveValue('bir')
+    })
+  }
+
+  test('ekran değişince başka yere dokunmak ve klavye hemen çalışır', async ({ page }) => {
+    await newPoem(page, 'Yağmur', 'bir')
+    await takeVersion(page, 'Ana hal')
+    await upTo(page, 'Ağaç').tap()
+    await treeRow(page, 'Ana hal').tap()
+    await page.getByRole('button', { name: 'Buradan devam et' }).tap()
+    await upTo(page, 'Şiirler').tap()
+    await page.getByRole('link', { name: 'Yağmur' }).tap()
+    await upTo(page, 'Ağaç').tap()
+    await treeRow(page, 'Ana hal').tap()
+    await upTo(page, 'Ağaç').tap()
+    // The same spot, but not a tap.
+    await upTo(page, 'Şiir').press('Enter')
+    await expect(field(page)).toHaveValue('bir')
+  })
+})
+
 test('versiyon adı her yerde değişir, metni ve taslağı değişmez', async ({ page }) => {
   await newPoem(page, 'Yağmur', 'bir')
   await takeVersion(page, 'Ana hal')
@@ -400,6 +500,7 @@ test('versiyon adı her yerde değişir, metni ve taslağı değişmez', async (
   expect(await previewText(page)).toBe('bir iki')
   await upTo(page, 'Ağaç').click()
   await expect(page.getByTestId('tree-row')).toHaveText([/Ana hal/, /Işıklı son/])
+  await pause(page)
   await upTo(page, 'Şiir').click()
   await expect(page.getByTestId('current-version')).toHaveText('Işıklı son')
   await expect(field(page)).toHaveValue('bir iki, yarım')

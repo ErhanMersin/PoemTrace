@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
+import { screenChanged } from './secondTap'
 
 export type Route =
   | { screen: 'list' }
@@ -70,7 +71,10 @@ const goTo = ({ key }: NavigationHistoryEntry): Promise<boolean> =>
 export function useRoute(): Route {
   const [hash, setHash] = useState(location.hash)
   useEffect(() => {
-    const update = () => setHash(location.hash)
+    const update = () => {
+      screenChanged()
+      setHash(location.hash)
+    }
     addEventListener('hashchange', update)
     return () => removeEventListener('hashchange', update)
   }, [])

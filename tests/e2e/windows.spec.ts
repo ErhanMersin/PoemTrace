@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { AFTER_CLOSE, failWrites, newPoem, openList, takeVersion } from './helpers'
+import { AFTER_CLOSE, doubleTap, failWrites, newPoem, openList, takeVersion } from './helpers'
 
 const elsewhere = (page: Page) => page.getByText('PoemTrace başka bir pencerede açık.')
 
@@ -42,6 +42,13 @@ test('Burada kullan yeri alır, geri alan pencere güncel hali görür', async (
   // The window that lost its place waits again, and goes on with what was stored.
   await page.close()
   await expect(second.getByLabel('Şiirin')).toHaveValue('bir\n\nyeni kıta', AFTER_CLOSE)
+})
+
+test('Burada kullan çift dokunuşta alttaki şiiri açmaz', async ({ page, context }) => {
+  await newPoem(page, 'Yağmur', 'bir')
+  const second = await openSecond(context)
+  await doubleTap(second, second.getByRole('button', { name: 'Burada kullan' }), 250, 60)
+  await expect(second.getByTestId('poem-item')).toHaveCount(1)
 })
 
 test('kaydedemeyen pencerenin metnini yerine geçen saklar, başka kayıtlar onu silmez', async ({ page, context }) => {

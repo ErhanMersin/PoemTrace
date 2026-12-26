@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { AFTER_CLOSE, failWrites, newPoem, openList, restoreWrites, takeVersion } from './helpers'
+import { AFTER_CLOSE, doubleTap, failWrites, newPoem, openList, restoreWrites, takeVersion } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('./')
@@ -260,6 +260,31 @@ test('Yeni şiir çift dokunuşta tek şiir açar', async ({ page }) => {
   await expect(page.getByLabel('Şiirin')).toBeVisible()
   await openList(page)
   await expect(page.getByTestId('poem-item')).toHaveCount(1)
+})
+
+for (const gap of [40, 250]) {
+  test(`liste ekranından açılan şiirde ikinci dokunuş bir şeye basmaz, ${gap} ms`, async ({ page }) => {
+    const field = page.getByLabel('Şiirin')
+    await doubleTap(page, page.getByRole('button', { name: 'Yeni şiir' }), gap)
+    await expect(field).toBeVisible()
+    await field.fill('bir')
+    await takeVersion(page, 'Ana hal')
+    await openList(page)
+    // The row begins where the editor has its title field.
+    await doubleTap(page, page.getByRole('link', { name: 'Adsız şiir' }), gap)
+    await expect(field).toHaveValue('bir')
+    await expect(page.getByLabel('Başlık')).not.toBeFocused()
+    await expect(field).not.toBeFocused()
+    await doubleTap(page, page.getByRole('link', { name: 'Şiirler' }), gap)
+    await expect(page.getByTestId('poem-item')).toHaveCount(1)
+  })
+}
+
+test('çift dokunuş yazı alanında sözcük seçer', async ({ page }) => {
+  await newPoem(page, 'Yağmur', 'yağmur')
+  const field = page.getByLabel('Şiirin')
+  await field.dblclick({ position: { x: 40, y: 25 } })
+  expect(await field.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe('yağmur')
 })
 
 test('bilinmeyen adres listeyi, henüz olmayan ağaç adresi şiiri açar', async ({ page }) => {

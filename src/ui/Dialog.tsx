@@ -1,26 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
-
-/** Longer than the gap between the two taps of a double tap. */
-const DOUBLE_TAP_MS = 400
-/** Farther than the second tap strays from the first. */
-const DOUBLE_TAP_PX = 40
-
-/** Keeps the second tap on a button of a dialog that has just closed from reaching what was beneath. */
-function swallowSecondTap(first: { x: number; y: number }): void {
-  const swallow = (event: MouseEvent) => {
-    if ((event.target as Element).closest('dialog')) return // Another dialog, opened since.
-    if (Math.hypot(event.clientX - first.x, event.clientY - first.y) > DOUBLE_TAP_PX) return
-    event.preventDefault()
-    event.stopPropagation()
-  }
-  // Without mousedown the tap cannot move the focus or the cursor either.
-  const events = ['mousedown', 'click'] as const
-  for (const type of events) addEventListener(type, swallow, true)
-  setTimeout(() => {
-    for (const type of events) removeEventListener(type, swallow, true)
-  }, DOUBLE_TAP_MS)
-}
+import { screenChanged } from './secondTap'
 
 interface Props {
   title: string
@@ -38,7 +18,6 @@ export function Dialog({ title, failure, onSubmit, onCancel, children }: Props) 
   const titleId = useId()
   const busy = useRef(false)
   const removed = useRef(false)
-  const lastTap = useRef({ x: 0, y: 0 })
   const [submitting, setSubmitting] = useState(false)
   const [failed, setFailed] = useState(false)
 
@@ -48,7 +27,7 @@ export function Dialog({ title, failure, onSubmit, onCancel, children }: Props) 
     return () => {
       removed.current = true
       element.close()
-      swallowSecondTap(lastTap.current)
+      screenChanged()
     }
   }, [])
 
@@ -84,9 +63,6 @@ export function Dialog({ title, failure, onSubmit, onCancel, children }: Props) 
         if (busy.current) event.preventDefault()
       }}
       onClose={closed}
-      onClick={(event) => {
-        lastTap.current = { x: event.clientX, y: event.clientY }
-      }}
     >
       <form onSubmit={submit}>
         <h2 id={titleId}>{title}</h2>

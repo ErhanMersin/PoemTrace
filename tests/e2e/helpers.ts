@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 /**
  * For the first look after a window closed: the browser frees its lock only when the old page is
@@ -6,11 +6,29 @@ import { expect, type Page } from '@playwright/test'
  */
 export const AFTER_CLOSE = { timeout: 15_000 }
 
+/**
+ * Before a second tap on the same spot of a new screen: as quick as a script, it would count as the
+ * second half of a double tap.
+ */
+export const pause = (page: Page) => page.waitForTimeout(450)
+
+/** Two real taps on one spot, `x` pixels from the left edge of the screen or else mid-target. */
+export async function doubleTap(page: Page, target: Locator, gap: number, x?: number): Promise<void> {
+  const box = (await target.boundingBox())!
+  const spot = [x ?? box.x + box.width / 2, box.y + box.height / 2] as const
+  await page.touchscreen.tap(...spot)
+  await page.waitForTimeout(gap)
+  await page.touchscreen.tap(...spot)
+  // Whatever the second tap did gets time to show, too.
+  await pause(page)
+}
+
 /** From the list: makes a poem and leaves its editor open. */
 export async function newPoem(page: Page, title: string, text: string): Promise<void> {
   await page.getByRole('button', { name: 'Yeni şiir' }).click()
   await page.getByLabel('Başlık').fill(title)
   await page.getByLabel('Şiirin').fill(text)
+  await pause(page)
 }
 
 /** From the editor: names the text on screen and waits until it is the current version. */
@@ -41,6 +59,7 @@ export async function continueFrom(page: Page, name: string): Promise<void> {
   await treeRow(page, name).click()
   await page.getByRole('button', { name: 'Buradan devam et' }).click()
   await expect(page.getByTestId('current-version')).toHaveText(name)
+  await pause(page)
 }
 
 interface SeededVersion {
