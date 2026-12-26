@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { buildRows } from '../../src/domain/tree'
+import { buildLanes, buildRows } from '../../src/domain/tree'
 import type { Version } from '../../src/domain/types'
 
 const v = (id: string, parentId: string | null, createdAt: number): Version => ({
@@ -58,5 +58,39 @@ describe('buildRows', () => {
 
   test('boş liste boş ağaç verir', () => {
     expect(buildRows([])).toEqual([])
+  })
+})
+
+describe('buildLanes', () => {
+  const lanes = (versions: Version[]) => buildLanes(versions).map((p) => [p.version.id, p.column, p.lane])
+
+  test('ilk alt versiyon aynı satırda sürer, sonraki öncekilerin hepsinin altına iner', () => {
+    expect(
+      lanes([
+        v('ana', null, 1),
+        v('b', 'ana', 5),
+        v('a', 'ana', 2),
+        v('a1', 'a', 3),
+        v('a2', 'a', 4),
+        v('a11', 'a1', 6),
+        v('b1', 'b', 7),
+        v('c', 'ana', 8),
+      ]),
+    ).toEqual([
+      ['ana', 0, 0],
+      ['a', 1, 0],
+      ['a1', 2, 0],
+      ['a11', 3, 0],
+      ['a2', 2, 1],
+      ['b', 1, 2],
+      ['b1', 2, 2],
+      ['c', 1, 3],
+    ])
+  })
+
+  test('uzun zincir tek satırdır, versiyonsuz şiirde yer yoktur', () => {
+    const chain = Array.from({ length: 5000 }, (_, i) => v(`${i}`, i ? `${i - 1}` : null, i))
+    expect(buildLanes(chain).at(-1)).toMatchObject({ column: 4999, lane: 0 })
+    expect(buildLanes([])).toEqual([])
   })
 })

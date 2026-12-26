@@ -39,3 +39,26 @@ export function buildRows(versions: Version[]): TreeRow[] {
   }
   return rows
 }
+
+export interface Place {
+  version: Version
+  column: number
+  lane: number
+}
+
+/**
+ * The tree from left to right: every version one column after its parent. The oldest child stays in
+ * its parent's lane, each other one starts a lane below everything that grew from those before it.
+ */
+export function buildLanes(versions: Version[]): Place[] {
+  const placeOf = new Map<string, Place & { goesOn: boolean }>()
+  let lastLane = 0
+  return buildRows(versions).map(({ version }) => {
+    const parent = version.parentId === null ? undefined : placeOf.get(version.parentId)
+    const lane = !parent ? 0 : parent.goesOn ? ++lastLane : parent.lane
+    if (parent) parent.goesOn = true
+    const place = { version, column: parent ? parent.column + 1 : 0, lane }
+    placeOf.set(version.id, { ...place, goesOn: false })
+    return place
+  })
+}

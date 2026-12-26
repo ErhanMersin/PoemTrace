@@ -3,7 +3,8 @@
 Şiirlerinin farklı hallerini ağaç yapısında tutan küçük bir telefon uygulaması. Bir kıtanın başka bir halini denerken eski hali kaybolmaz.
 
 - **Versiyon al** dediğinde şiirin o anki hali bir isimle saklanır. Saklanan metin bir daha değişmez.
-- Eski bir versiyona dönüp (**Buradan devam et**) yeni versiyon alırsan ağaçta yeni bir dal açılır.
+- Şiirin üstündeki ağaç soldan sağa akar. Bir noktaya dokununca o versiyona geçersin, yarım kalan yazın eskisinde bekler.
+- Eski bir versiyona geçip yeni versiyon alırsan ağaçta yeni bir dal açılır.
 - Bir versiyonda yaptığın değişikliği **Başka versiyonlara da uygula** ile öbür dallara taşıyabilirsin. Seçtiklerinin yeni versiyonları birlikte alınır, eskileri değişmez.
 - İnternetsiz çalışır. Hesap açmak gerekmez, şiirlerin hiçbir yere gönderilmez, yalnızca kullandığın cihazda durur.
 - Her cihazın kendi ayrı kopyası vardır. Bilgisayarda açtığında telefondaki şiirler görünmez; görmek için telefonda aldığın yedeği orada yüklemen gerekir.

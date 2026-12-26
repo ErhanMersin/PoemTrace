@@ -413,6 +413,110 @@ ul {
   flex-direction: column;
 }
 
+.editor > .failure {
+  flex: none;
+  padding: var(--space-2) var(--space-4);
+}
+
+/* The versions from left to right. Three branches are in view, the others are scrolled to. */
+.strip {
+  flex: none;
+  height: calc(min(var(--lanes), 3) * var(--lane));
+  margin-bottom: var(--space-2);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.strip::-webkit-scrollbar {
+  display: none;
+}
+
+/* With the on-screen keyboard open the poem needs the room. */
+@media (max-height: 34rem) {
+  .strip {
+    height: var(--lane);
+  }
+}
+
+/* Half the strip at both ends, so that the first and the last version can be in the middle too. */
+.strip-room {
+  width: max-content;
+  min-width: 100%;
+  padding: 0 calc(min(100vw, var(--column)) / 2);
+}
+
+.strip-tree {
+  position: relative;
+}
+
+.strip-tree svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: var(--branch);
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.strip-node {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.strip-node:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The dot. */
+.strip-node::before {
+  content: '';
+  position: absolute;
+  top: 1.6875rem;
+  left: 50%;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 2px solid var(--branch);
+  border-radius: 50%;
+  background: var(--branch);
+  transform: translate(-50%, -50%);
+}
+
+.strip-node[data-state='draft']::before {
+  border-color: var(--draft);
+  background: var(--page);
+}
+
+.strip-node[aria-current][data-state='saved']::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+/* A ring around the current one, and an arrow over it. */
+.strip-node[aria-current]::before {
+  box-shadow:
+    0 0 0 3px var(--page),
+    0 0 0 5px var(--accent);
+}
+
+.strip-node[aria-current]::after {
+  content: '';
+  position: absolute;
+  top: 0.25rem;
+  left: 50%;
+  border: 0.3125rem solid transparent;
+  border-top: 0.4375rem solid var(--accent);
+  border-bottom: 0;
+  transform: translateX(-50%);
+}
+
 .editor > .node {
   flex: none;
   padding: 0 var(--space-4);
