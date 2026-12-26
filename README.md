@@ -123,3 +123,7 @@ UTF-8 bir JSON dosyası. Zamanlar milisaniyedir (`Date.now()`), kimlikler `crypt
 ```
 
 Her şiirin versiyonları tek bir ağaçtır: `parentId` değeri `null` olan bir kök vardır, döngü ve eksik üst versiyon yoktur. Dalları sıralanmış versiyonlarda ayrıca `"rank": { "position": 0, "updatedAt": 0 }` bulunur. Bozuk bir dosyanın hiçbir kısmı yüklenmez.
+
+## Lisans
+
+[MIT](LICENSE). Yazı tipleri kendi lisanslarıyla gelir (SIL Open Font License 1.1).
