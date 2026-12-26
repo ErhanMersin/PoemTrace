@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Poem } from '../domain/types'
 import type { PoemSummary, Repo } from '../storage/repo'
 import type { Autosave } from './autosave'
+import { BackupPanel } from './BackupPanel'
 import { Dialog } from './Dialog'
 import { LoadFailed } from './LoadFailed'
 import { href } from './router'
@@ -61,27 +62,29 @@ export function PoemList({ repo, autosave }: { repo: Repo; autosave: Autosave })
           Kaydedilemedi. Yeniden dene.
         </p>
       )}
-      {poems.length === 0 && <p class="empty">Burada henüz şiir yok. Yazmaya başlamak için Yeni şiir düğmesine dokun.</p>}
-      <ul>
-        {poems.map(({ poem, versionCount, hasDraft }) => (
-          <li key={poem.id} data-testid="poem-item">
-            <a href={href({ screen: 'poem', poemId: poem.id })}>
-              <span class="poem-title">{shownTitle(poem.title)}</span>
-              <span class="poem-facts">
-                <span data-testid="version-count">{versionCount ? `${versionCount} versiyon` : 'Henüz versiyon yok'}</span>
-                {hasDraft && (
-                  <span class="node" data-state="draft" data-testid="draft-mark">
-                    Taslak var
-                  </span>
-                )}
-              </span>
-            </a>
-            <button class="button quiet" aria-label={`Sil: ${shownTitle(poem.title)}`} onClick={() => setDeleting(poem)}>
-              Sil
-            </button>
-          </li>
-        ))}
-      </ul>
+      <BackupPanel repo={repo} autosave={autosave} poems={poems} onImported={load}>
+        {poems.length === 0 && <p class="empty">Burada henüz şiir yok. Yazmaya başlamak için Yeni şiir düğmesine dokun.</p>}
+        <ul>
+          {poems.map(({ poem, versionCount, hasDraft }) => (
+            <li key={poem.id} data-testid="poem-item">
+              <a href={href({ screen: 'poem', poemId: poem.id })}>
+                <span class="poem-title">{shownTitle(poem.title)}</span>
+                <span class="poem-facts">
+                  <span data-testid="version-count">{versionCount ? `${versionCount} versiyon` : 'Henüz versiyon yok'}</span>
+                  {hasDraft && (
+                    <span class="node" data-state="draft" data-testid="draft-mark">
+                      Taslak var
+                    </span>
+                  )}
+                </span>
+              </a>
+              <button class="button quiet" aria-label={`Sil: ${shownTitle(poem.title)}`} onClick={() => setDeleting(poem)}>
+                Sil
+              </button>
+            </li>
+          ))}
+        </ul>
+      </BackupPanel>
       {deleting && (
         <Dialog
           title={`“${shownTitle(deleting.title)}” silinsin mi?`}

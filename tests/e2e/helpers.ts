@@ -97,7 +97,7 @@ export async function seedVersions(page: Page, versions: SeededVersion[], curren
 }
 
 /** Makes every write to one IndexedDB store fail, as it does when the phone is full. */
-export async function failWrites(page: Page, store: 'drafts' | 'versions' | 'poems' | 'positions'): Promise<void> {
+export async function failWrites(page: Page, store: 'drafts' | 'versions' | 'poems' | 'positions' | 'meta'): Promise<void> {
   await page.evaluate((failing) => {
     const proto = IDBObjectStore.prototype
     const original = { put: proto.put, add: proto.add }
