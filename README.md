@@ -16,6 +16,7 @@ Bir şiiri değiştirirken eski hali çoğu zaman kaybolur ya da notların aras�
 - **Dallanma:** Eski bir versiyona geçip yeni versiyon alırsan ağaçta yeni bir dal açılır.
 - **Şiirin üstünde ağaç:** Bir noktaya dokununca o versiyona geçersin, yarım kalan yazın eskisinde bekler. İki parmakla büyütünce versiyon adları görünür.
 - **Dalları sıralama:** **Ağaç** ekranında **Düzenle**'ye basıp dalları sürüklersin.
+- **Kıyaslama:** **Ağaç** ekranında **Kıyasla**'ya basıp iki versiyon seçersin. İlk seçtiğin önceki, ikincisi sonraki sayılır ve aralarındaki fark satır satır görünür.
 - **Değişikliği taşıma:** Bir versiyondaki değişikliği **Başka versiyonlara da uygula** ile öbür dallara taşırsın. Seçtiklerinin yeni versiyonları birlikte alınır, eskileri değişmez.
 - **Yedek:** Seçtiğin şiirleri bir dosyaya yazar, o dosyadan geri yükler.
 - **İnternetsiz çalışma:** İlk açılıştan sonra internet gerekmez.

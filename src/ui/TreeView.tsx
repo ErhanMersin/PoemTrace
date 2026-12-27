@@ -33,7 +33,11 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
   const { poem, versions, currentVersionId } = state
   const currentLabel = useRef<HTMLSpanElement>(null)
   const list = useRef<HTMLUListElement>(null)
-  const [editing, setEditing] = useState(false)
+  const [mode, setMode] = useState<'editing' | 'comparing'>()
+  const editing = mode === 'editing'
+  const comparing = mode === 'comparing'
+  /** The first of the two versions to compare: the earlier one, whatever their dates. */
+  const [fromId, setFromId] = useState<string>()
   const [saveFailed, setSaveFailed] = useState(false)
   const saving = useRef(false)
   const { moves, start, press, forget } = useBranchDrag(list)
@@ -52,10 +56,26 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
   }
   const forked = [...siblings.values()].some((ids) => ids.length > 1)
 
+  function enter(next: typeof mode) {
+    setMode(next)
+    setFromId(undefined)
+    screenChanged()
+  }
+
   function close(stored: boolean) {
     forget(stored)
     setSaveFailed(false)
-    setEditing(false)
+    enter(undefined)
+  }
+
+  function pick(versionId: string) {
+    if (fromId && fromId !== versionId) {
+      location.hash = href({ screen: 'compare', poemId: poem.id, fromId, toId: versionId })
+      enter(undefined) // However soon one comes back, the tree is as usual.
+      return
+    }
+    // The same one again takes it back; the second half of a double tap does not.
+    setFromId(fromId ? undefined : versionId)
     screenChanged()
   }
 
@@ -84,8 +104,8 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
         <UpLink to={{ screen: 'poem', poemId: poem.id }}>Şiir</UpLink>
       </header>
       <h1>{shownTitle(autosave.unsavedTitle(poem.id) ?? poem.title)}</h1>
-      {/* Next to the tree and not in the top bar: it is the tree that it changes. */}
-      {forked && (
+      {/* Next to the tree and not in the top bar: it is the tree that they are for. */}
+      {versions.length > 1 && (
         <div class="tree-tools">
           {editing ? (
             <>
@@ -97,16 +117,24 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
                 Bitti
               </button>
             </>
+          ) : comparing ? (
+            <>
+              <p aria-live="polite">{fromId ? 'Sonraki versiyonu seç.' : 'Önceki versiyonu seç.'}</p>
+              <button class="button" onClick={() => enter(undefined)}>
+                İptal
+              </button>
+            </>
           ) : (
-            <button
-              class="button"
-              onClick={() => {
-                setEditing(true)
-                screenChanged()
-              }}
-            >
-              Düzenle
-            </button>
+            <>
+              <button class="button" onClick={() => enter('comparing')}>
+                Kıyasla
+              </button>
+              {forked && (
+                <button class="button" onClick={() => enter('editing')}>
+                  Düzenle
+                </button>
+              )}
+            </>
           )}
         </div>
       )}
@@ -121,6 +149,7 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
           const current = version.id === currentVersionId
           const draft = hasDraft(state, autosave, version)
           const among = siblings.get(version.parentId)!
+          const picked = version.id === fromId
           const node = {
             class: 'node',
             'data-testid': 'tree-row',
@@ -130,8 +159,9 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
           const label = (
             <span ref={current ? currentLabel : undefined} class="tree-label">
               <span class="tree-name">{version.name}</span>
-              {(current || draft) && (
+              {(current || draft || picked) && (
                 <span class="tree-marks">
+                  {picked && <span class="picked-mark">Önceki</span>}
                   {current && <span class="here-mark">Buradasın</span>}
                   {draft && <span class="draft-mark">Taslak var</span>}
                 </span>
@@ -152,6 +182,10 @@ function Tree({ state, autosave, reload }: { state: PoemState; autosave: Autosav
               {growsOn && <span class="tree-line grows-on" />}
               {editing ? (
                 <div {...node}>{label}</div>
+              ) : comparing ? (
+                <button {...node} aria-pressed={picked} onClick={() => pick(version.id)}>
+                  {label}
+                </button>
               ) : (
                 <a {...node} href={href({ screen: 'version', poemId: poem.id, versionId: version.id })}>
                   {label}
